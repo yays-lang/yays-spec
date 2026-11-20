@@ -56,8 +56,10 @@ section of that specification. Examples are informative. Characters are written 
 - **Processor**: a loader, a dumper, or both.
 - **Core schema**: the YAML 1.2 Core Schema (§Y10.3).
 - **Cast**: a change of type between the data a user sees and the data JAML
-  represents. On load, a scalar that the core schema would resolve to a non-string
-  type (§11.2). On dump, a non-string input value converted to a string (§12.2).
+  represents. On load, a plain scalar that the core schema would resolve to a
+  boolean, integer or float, or a plain key that it would resolve to any
+  non-string type (§11.2). On dump, a non-string input value converted to a
+  string (§12.2).
 
 ---
 
@@ -65,9 +67,9 @@ section of that specification. Examples are informative. Characters are written 
 
 ### 2.1 Subset of YAML
 
-Every JAML document MUST be a valid YAML 1.2.2 stream containing at most one
-document. JAML adds no syntax that YAML lacks. It only restricts which YAML
-constructs may appear.
+Every JAML document MUST be a valid YAML 1.2.2 stream containing exactly one
+document, and that document MUST have a node (§6.5). JAML adds no syntax that YAML
+lacks. It only restricts which YAML constructs may appear.
 
 For every construct JAML permits, its meaning (structure, scalar content, line
 folding, escaping, chomping, and so on) is exactly the meaning YAML gives it. The
@@ -80,15 +82,22 @@ JAML uses this schema:
 
 - A mapping resolves to a mapping (`tag:yaml.org,2002:map`).
 - A sequence resolves to a sequence (`tag:yaml.org,2002:seq`).
-- A **plain** scalar that matches the core schema's null pattern (`null`, `Null`,
-  `NULL`, `~`) and the empty scalar resolve to null (`tag:yaml.org,2002:null`).
+- A **plain** scalar that is not a mapping key and matches the core schema's null
+  pattern (`null`, `Null`, `NULL`, `~`), and the empty scalar, resolve to null
+  (`tag:yaml.org,2002:null`).
 - **Every other scalar resolves to a string** (`tag:yaml.org,2002:str`), whatever
-  its style or content.
+  its style or content. This includes every mapping key (§9.5).
 
-This is the YAML core schema (§Y10.3) without its boolean, integer and float
-types. A generic YAML processor that uses the core schema sees the same structure
-and the same nulls, but types some other plain scalars as integers, floats or
-booleans. JAML reports those scalars as casts (§11.2).
+For values, this is the YAML core schema (§Y10.3) without its boolean, integer and
+float types. Keys always resolve to strings. YAML permits this: tag resolution may
+depend on the path from the root to a node, not only on its content (§Y3.3.2).
+
+A generic YAML processor that uses the core schema sees the same structure and the
+same null values, but types some other plain scalars as integers, floats or
+booleans, and resolves plain keys such as `200:` or `null:` to non-string keys.
+JAML reports those scalars as casts (§11.2). Two keys that are different strings
+but equal under the core schema (`1:` and `01:`, `null:` and `~:`) are duplicates
+to such a processor (§2.4, [Q9]).
 
 ### 2.3 Relationship to JSON
 
@@ -100,12 +109,41 @@ a JSON text is normally also a JAML document with the same structure. The
 exceptions are JSON texts that:
 
 1. contain duplicate object keys (§3.2);
-2. contain a key longer than 1024 characters (§9.5);
-3. contain a raw character that YAML does not allow, such as U+007F or U+0080–U+009F
-   (§4.2);
-4. use a lone carriage return as whitespace (§4.3);
-5. contain `\u` escapes that form a lone surrogate (§9.3 rule 4). Surrogate pairs
+2. contain a key longer than 1024 characters (§9.5 rule 2);
+3. put a line break between an object key and its `:` (§8.2 rule 3);
+4. contain, inside a string, a raw character that JAML does not allow: U+007F,
+   U+0080–U+009F other than U+0085, U+FEFF, U+FFFE or U+FFFF (§4.1, §4.2, [Q10]);
+5. use a lone carriage return as whitespace (§4.3);
+6. contain `\u` escapes that form a lone surrogate (§9.3 rule 4). Surrogate pairs
    are accepted, but reported (§11.5).
+
+YAML 1.2 itself allows items 2 and 3 in flow mappings, and item 4 inside quoted
+scalars. JAML excludes items 2 and 3 because common YAML processors reject them
+(§2.4); whether to keep excluding item 4 is open ([Q10]).
+
+### 2.4 Other YAML processors (informative)
+
+- **YAML 1.2 processors** read JAML documents with the same structure, except as
+  noted here. With the core schema, they agree on null values, but type some plain values as booleans,
+  integers or floats, and some plain keys as booleans, integers, floats or null
+  (§11.2). Two keys that are different strings but equal under the core schema,
+  such as `1:` and `01:` or `null:` and `~:`, are duplicates to such a processor,
+  which may reject the document or keep only one of the entries ([Q9]). Documents
+  with `\u` surrogate pairs may be rejected or read differently (§11.5).
+- **YAML 1.1 processors** (PyYAML, libyaml-based tools) also read JAML documents,
+  with these known differences:
+  - YAML 1.1 types more plain scalars (`yes`, `no`, `on`, `off`, `1_000`, `1:30`,
+    timestamps), and types some differently (`0777` is octal 511, not 777).
+  - `<<` is a merge key.
+  - U+0085, U+2028 and U+2029 are line breaks, so a scalar that contains them raw
+    may be read differently or rejected.
+  - Syntax is handled differently in places: some YAML 1.1 processors reject
+    tabs after the indentation inside flow collections, or a tab after `:` or `-`
+    in block collections, and they accept a closing bracket at the parent's
+    indentation, which YAML 1.2 rejects.
+
+  Dumpers avoid these differences where they can (§12.4 rule 10).
+- **JSON** texts are JAML documents except in the cases listed in §2.3.
 
 ---
 
@@ -123,7 +161,8 @@ error (§6.5). A node is one of:
   Null and the empty string are different values.
 
 There are no other node types. In particular there are no numbers, booleans,
-binary values, timestamps, sets, ordered maps or references.
+binary values, timestamps, sets, ordered maps or references. Nodes carry no
+properties: tags and anchors are not permitted, and neither are aliases (§10).
 
 ### 3.2 Mapping keys
 
@@ -162,8 +201,13 @@ A document MUST contain only these characters (YAML's `c-printable`, §Y5.1):
     U+0009, U+000A, U+000D, U+0020–U+007E, U+0085,
     U+00A0–U+D7FF, U+E000–U+FFFD, U+10000–U+10FFFF
 
-Other characters can appear in string values only through escape sequences in
-double-quoted scalars (§9.3).
+U+FEFF is in this range, but is allowed only as a byte order mark (§4.1).
+Characters not allowed raw can appear in string values only through escape
+sequences in double-quoted scalars (§9.3).
+
+YAML 1.2 is more permissive inside quoted scalars: for JSON compatibility it allows
+every character except C0 controls there (`nb-json`, §Y5.1), including U+FEFF
+(§Y5.2). JAML does not ([Q10]).
 
 ### 4.3 Line breaks
 
@@ -209,7 +253,8 @@ There are no block comments or inline comments that end before the line does.
 
 ### 6.1 One document
 
-A JAML stream contains at most one document. Multiple documents are not permitted.
+A JAML stream contains exactly one document, and that document has a node (§6.5).
+Multiple documents are not permitted.
 
 ### 6.2 Document markers
 
@@ -323,7 +368,7 @@ empty:               # loads as null
 1. A flow sequence is `[`, zero or more nodes separated by `,`, then `]`.
 2. A single `,` MAY follow the last entry (`[a, b,]`), as YAML allows. An empty
    sequence with a comma (`[,]`) and repeated commas (`[a,,]`) are not permitted.
-3. Each entry MUST be a flow node. Single-pair entries (`[a: b]`, §Y7.4.1) and
+3. Each entry MUST be a flow node. Single-pair entries (`[a: b]`, §Y7.4.2) and
    empty entries are not permitted.
 
 ### 8.2 Flow mappings
@@ -337,7 +382,8 @@ empty:               # loads as null
 2. A single `,` MAY follow the last pair (`{a: 1,}`), as YAML allows. `{,}` and
    repeated commas are not permitted.
 3. Each pair is a key, optional whitespace, `:` and a value. Keys follow §9.5. The
-   key and its `:` MUST be on the same line.
+   key and its `:` MUST be on the same line. (YAML allows a line break between them
+   in flow mappings; JAML does not, §2.3.)
 4. After a quoted key, the value MAY directly follow the `:` (`{"a":1}`), as in
    JSON. After a plain key, the `:` MUST be followed by whitespace or a line break.
    (`{a:1}` is a plain key `a:1` with no value, and is therefore an error.)
@@ -432,6 +478,9 @@ version: 1.2.3
    - Other YAML processors may reject surrogate pairs or load them differently.
      Writing the character raw, or as `\UHHHHHHHH`, avoids this, and dumpers
      always do so (§12.4 rule 9).
+5. A `\U` escape above U+10FFFF (`\U00110000`–`\UFFFFFFFF`) does not denote a code
+   point, and YAML 1.2.2 does not say what it means. How JAML treats it is open
+   ([Q11]).
 
 ### 9.4 Block scalars
 
@@ -457,8 +506,9 @@ folded: >-
 1. A key MUST be a plain, single-quoted or double-quoted scalar on a single line.
    Block scalars and flow collections MUST NOT be used as keys.
 2. The key, from its first character up to and including any whitespace before the
-   `:`, MUST NOT be longer than 1024 Unicode characters (YAML's limit on implicit
-   keys, §Y7.4.2).
+   `:`, MUST NOT be longer than 1024 Unicode characters. This is YAML's limit on
+   implicit keys (§Y7.4.2, §Y8.2.2). YAML does not apply it to keys in flow
+   mappings; JAML applies it to every key.
 3. A quoted key MAY be empty (`"": value`). A plain key cannot be empty.
 4. Keys are always strings, never null. A plain key that the core schema would
    resolve to a non-string type (`200:`, `true:`, `null:`, `~:`) is loaded as a
@@ -475,25 +525,33 @@ A document that uses any of these is not a JAML document. Loaders MUST reject it
 | Feature                                     | YAML        | JAML rule |
 |---------------------------------------------|-------------|-----------|
 | Encodings other than UTF-8                  | §Y5.2       | §4.1      |
+| Byte order marks other than at the start, including inside quoted scalars | §Y5.2 | §4.1 |
+| Raw characters outside `c-printable` inside quoted scalars (`nb-json`) | §Y5.1 | §4.2 |
 | Lone CR line breaks                         | §Y5.4       | §4.3      |
 | Tabs in indentation (already invalid YAML)  | §Y6.1       | §4.4      |
 | Directives (`%YAML`, `%TAG`, reserved)      | §Y6.8       | §6.3      |
 | Multiple documents; repeated `---` / `...`  | §Y9.2       | §6.1, §6.2|
 | Empty documents (no node)                   | §Y9.1       | §6.5      |
-| Content on the `---` line                   | §Y9.1.3     | §6.2      |
+| Content on the `---` line                   | §Y9.1.4     | §6.2      |
 | Node tags (`!foo`, `!!str`, `!<...>`)       | §Y6.9.1     | §3.1      |
 | Anchors (`&a`) and aliases (`*a`)           | §Y6.9.2, §Y7.1 | §3.1   |
-| Explicit keys (`? key`)                     | §Y8.2.2     | §9.5      |
+| Explicit keys (`? key`)                     | §Y8.2.2     | §7.2      |
 | Collection keys and empty keys              | §Y7.4, §Y8.2.2 | §3.2, §7.2 |
+| Keys longer than 1024 characters in flow mappings | §Y7.4.2 | §9.5  |
+| A line break between a flow mapping key and its `:` | §Y7.4.2 | §8.2 |
 | Duplicate keys (already invalid YAML)       | §Y3.2.1.1   | §3.2      |
 | Multi-line plain, single- or double-quoted scalars | §Y7.3 | §9.1–§9.3 |
-| Flow single-pair entries (`[a: b]`)         | §Y7.4.1     | §8.1      |
+| `\u` escapes for lone surrogates (undefined in YAML) | §Y5.7 | §9.3 |
+| Block scalars that start on the line after their key or `-` | §Y8.2.3 | §9.4 |
+| Flow single-pair entries (`[a: b]`)         | §Y7.4.2     | §8.1      |
 | Flow entries without a value (`{a}`, `{a: }`) | §Y7.4    | §8.2      |
 | Repeated `,` or a `,` alone in flow collections (already invalid YAML) | §Y7.4 | §8.1, §8.2 |
 | Block collections or block scalars inside flow (already invalid YAML) | §Y7 | §8.3 |
 
 Notes:
 
+- §4–§9 are normative and this table summarizes them. A construct they exclude is
+  not permitted even if the table leaves it out.
 - The `<<` merge key is a YAML 1.1 type and is not part of YAML 1.2. In JAML, `<<`
   is an ordinary string key with no special meaning (and since aliases are not
   permitted, the usual `<<: *base` form cannot be written).
@@ -531,9 +589,11 @@ A null value (§2.2) is not a cast: JAML and the core schema agree on it.
 | int       | `[-+]?[0-9]+` · `0o[0-7]+` · `0x[0-9a-fA-F]+`                                  |
 | float     | `[-+]?(\.[0-9]+\|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?` · `[-+]?(\.inf\|\.Inf\|\.INF)` · `\.nan\|\.NaN\|\.NAN` |
 
-The table follows YAML 1.2.2 §10.3.2 exactly. YAML 1.1 forms such as `yes`, `no`,
-`on`, `off`, `0777` or `1_000` are **not** casts: the core schema already reads
-them as strings.
+The table follows YAML 1.2.2 §10.3.2 exactly. As there, the rows are tried in
+order and the first match gives the core type: `1` is an int, not a float. YAML 1.1
+forms such as `yes`, `no`, `on`, `off`, `1_000` or `1:30` are **not** casts: the
+core schema already reads them as strings. `0777` **is** a cast: the core schema
+reads it as the integer 777 (and YAML 1.1 as octal 511).
 
 The loaded value is the scalar's text as written: `42` loads as `"42"`, `0x1F` as
 `"0x1F"`, and the key `~:` as `"~"`.
@@ -602,7 +662,8 @@ A dumper accepts these kinds of host-language value:
    numbers other than integers, dates and times, byte strings, sets, custom objects,
    ...) with an error. It MUST NOT convert them to strings implicitly.
 2. A mapping key MUST be a string, integer, float or boolean. A key of any other
-   kind MUST be refused with an error, including null (keys cannot be null, §3.2),
+   kind MUST be refused with an error, including null (keys cannot be null, §3.1,
+   §9.5),
    a mapping, a sequence or a tuple.
 3. Integer, float and boolean keys are cast to strings by exactly the rules for
    values (§12.2), and reported as casts (§12.3): `{8080: x}` is written with the
@@ -645,11 +706,11 @@ limits:
    float (§11.2), e.g. `3.14`, `100.0`, `1e+100`, `-2.5E-3`. Implementations MUST
    document their format.
 2. **Minimum precision: IEEE 754 binary16 (f16).** If `x` is the value dumped and
-   `d` the value of the written text, then `|d − x| ≤ 2⁻¹¹ · |x|`: `d` is within
-   half a unit in the last place of an 11-bit significand. (Five significant decimal
-   digits always suffice.) This sets a floor on precision only, not on range:
-   values outside binary16's range MUST keep their magnitude, never overflow to
-   `inf` or underflow to `0`.
+   `d` the value of the written text, then `|d − x| ≤ 2⁻¹¹ · |x|`: the relative
+   error is at most 2⁻¹¹, the unit roundoff of binary16's 11-bit significand. (Five
+   significant decimal digits always suffice.) This sets a floor on precision
+   only, not on range: values outside binary16's range MUST keep their magnitude,
+   never overflow to `inf` or underflow to `0`.
 3. A dumper SHOULD write the shortest text that converts back to exactly the same
    value in the host's float type (e.g. Python's `repr()` for its binary64
    `float`). A dumper that writes fewer digits than that MUST document it, and
@@ -675,11 +736,17 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    casts of §12.1 and §12.2 applied and mapping order aside (§3.3). In particular,
    null values load back as null and strings load back as strings.
 3. Output MUST be UTF-8 without a byte order mark, with LF line breaks (§4).
-4. A dumper MUST choose a scalar style that loads back as the exact string: for
-   example, it MUST quote strings that are empty or would load as null (`null`,
-   `Null`, `NULL`, `~`), have leading or trailing whitespace, start with an indicator, contain `: ` or ` #`, contain line breaks
-   (unless written as a block scalar), or would be read as a document marker.
-5. A dumper MUST escape, in double quotes, any character not allowed raw by §4.2.
+4. A dumper MUST choose a scalar style that loads back as the exact string. A
+   string may be written plain only if it is a valid plain scalar in its position
+   (§9.1, §9.5) and does not load as null. So a dumper MUST quote (or, where §9.4
+   allows, write as a block scalar) strings that are empty or would load as null
+   (`null`, `Null`, `NULL`, `~`), have leading or trailing whitespace, start with
+   an indicator that §9.1 rule 2 does not allow there (`- x`, `#x`, `[x`), contain
+   `: ` or ` #`, end with `:`, contain line breaks, or would be read as a document
+   marker. Whether keys that the core schema would type must be quoted is open
+   ([Q9]).
+5. A dumper MUST escape, in double quotes, any character not allowed raw by §4.1
+   or §4.2, including U+FEFF.
 6. A dumper MUST refuse, with an error, a mapping key whose written form would
    exceed the 1024-character key limit (§9.5), since JAML has no other way to write
    it.
@@ -691,6 +758,10 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    Characters above U+FFFF are written raw, or in jaml mode MAY be written as
    `\UHHHHHHHH` in a double-quoted scalar. Host strings that contain unpaired
    surrogates are not valid Unicode text and MUST be refused with an error.
+10. A dumper SHOULD prefer output that YAML 1.1 processors also read with the same
+    structure (§2.4). In particular, it SHOULD escape U+0085, U+2028 and U+2029
+    in double-quoted scalars (`\N`, `\L`, `\P`, or `\u0085`, `\u2028`, `\u2029`
+    in json mode), because YAML 1.1 treats them as line breaks.
 
 ### 12.5 The jaml output mode
 
@@ -728,8 +799,9 @@ The json mode writes a document that is both a JAML document and a JSON text
    `true` and `false` are never written.
 4. Only escapes that JSON and YAML share are used: `\"`, `\\`, `\/`, `\b`, `\f`,
    `\n`, `\r`, `\t` and `\uHHHH`. Characters U+0000–U+001F, U+007F–U+0084,
-   U+0086–U+009F, U+FFFE and U+FFFF MUST be escaped with `\uHHHH` (or the short
-   form where one exists). Other BMP characters MAY be escaped with `\uHHHH`.
+   U+0086–U+009F, U+FEFF, U+FFFE and U+FFFF MUST be escaped with `\uHHHH` (or
+   the short form where one exists). Other BMP characters MAY be escaped with
+   `\uHHHH`.
 5. Characters above U+FFFF MUST be written as raw UTF-8, never as surrogate-pair
    escapes (§12.4 rule 9). JSON has no `\U` escape.
 6. No trailing commas, comments, document markers or block scalars are written.
@@ -749,8 +821,8 @@ rules.
 ### 13.2 Conforming loaders
 
 A conforming loader accepts every conforming document, produces the data §11.1
-describes, reports casts and surrogate pairs as §11.3 and §11.5 describe, and rejects every non-conforming
-document as §11.4 describes.
+describes, reports casts and surrogate pairs as §11.3 and §11.5 describe, and
+rejects every non-conforming document as §11.4 describes.
 
 ### 13.3 Conforming dumpers
 
@@ -816,7 +888,8 @@ c-flow-ind      ::= "," | "[" | "]" | "{" | "}"
 c-comment       ::= "#" nb-char*
 b-end           ::= b-break | EOF            /* EOF only at the end of the stream */
 s-b-comment     ::= ( s-white+ c-comment? )? b-end   /* ends a line that has content */
-l-comment       ::= s-white* c-comment? b-break      /* blank or comment-only line */
+l-comment       ::= s-white* c-comment? b-end        /* blank or comment-only line;
+                                                        EOF only on a last, non-empty line */
 ```
 
 ### A.3 Stream
@@ -914,6 +987,9 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 | ID   | Question | Provisional answer |
 |------|----------|--------------------|
 | Q6   | Media type: register a dedicated one, or use YAML's `application/yaml` (RFC 9512)? (The file extension is decided: §14.1.) | None. |
+| Q9   | Keys that are different strings but equal under the core schema (`1:` and `01:`, `true:` and `True:`, `null:` and `~:`) are duplicates to a generic YAML processor (§2.2, §2.4), and PyYAML keeps only the last entry. Accept them as distinct keys and document the difference, reject such documents, or have dumpers quote keys the core schema would type (including null-like keys, §12.4 rule 4)? | Loaders accept them as distinct keys. None for dumpers. |
+| Q10  | Raw U+007F, C1 controls other than U+0085, U+FEFF, U+FFFE and U+FFFF inside quoted scalars: YAML 1.2 allows them there for JSON compatibility (`nb-json`, §Y5.1, §Y5.2), and JSON allows them in strings. PyYAML and libyaml reject all of them except U+FEFF. Keep rejecting them (§4.1, §4.2), or allow them inside quoted scalars? | Rejected. |
+| Q11  | `\U` escapes above U+10FFFF (§9.3 rule 5): an error, or something else? | An error (§11.4). |
 
 Decided questions (IDs are not reused):
 
@@ -922,8 +998,6 @@ Decided questions (IDs are not reused):
   always quoted in json mode (§12.5 rule 4, §12.6). Decided in 0.1.
 - **Q3** Non-string keys on dump: cast like values; collisions after casting are
   errors (§12.1 rules 2–4). Decided in 0.1.
-- **Q8** Plain keys the core schema would type (`200:`, `true:`, `null:`):
-  permitted, loaded as strings and reported as casts (§9.5 rule 4). Decided in 0.1.
 - **Q4** Float format on dump: implementation-defined, with at least binary16
   precision; SHOULD round-trip the host type exactly (§12.2.1). Decided in 0.1.
 - **Q5** Surrogate escapes: loaders combine valid `\u` pairs, report each one and
@@ -931,3 +1005,5 @@ Decided questions (IDs are not reused):
   surrogate escapes (§9.3 rule 4, §11.5, §12.4 rule 9). Decided in 0.1.
 - **Q7** Directives: none are permitted, including `%YAML 1.2` (§6.3). Decided in
   0.1.
+- **Q8** Plain keys the core schema would type (`200:`, `true:`, `null:`):
+  permitted, loaded as strings and reported as casts (§9.5 rule 4). Decided in 0.1.

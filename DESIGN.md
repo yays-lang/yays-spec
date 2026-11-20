@@ -202,6 +202,13 @@ dumpers to always quote such keys. (Decided for 0.1; was open question Q8.)
 Duplicate keys are already invalid in YAML. In JAML, `1` and `"1"` are the same
 key, because both are the string `"1"`.
 
+YAML limits implicit keys to one line and 1024 characters, so a parser can find
+the `:` with bounded lookahead. YAML 1.2 does not apply that limit to keys inside
+flow mappings, and it allows a line break before their `:`, but libyaml and PyYAML
+reject both. JAML applies the block-mapping rule to every key: one rule is simpler,
+and those documents stay readable by common tools. The cost is a few unusual JSON
+texts that are not JAML documents (SPEC §2.3).
+
 ### Empty documents are errors (§6.5)
 
 A document with no node is valid YAML and loads as null in most YAML libraries.
@@ -257,19 +264,14 @@ Considered and rejected: rejecting all surrogate escapes (excludes common JSON);
 passing surrogates through unchanged (produces invalid strings); a loader option
 with rejection as the default (splits behavior for the common JSON case).
 
-## Interoperability notes
+## Interoperability
 
-- **YAML 1.2 processors** read JAML documents with the same structure. With the
-  core schema they agree on nulls and type some other plain scalars as booleans,
-  integers or floats. Documents with `\u` surrogate pairs may be rejected or read
-  differently (§11.5); JAML dumpers never write them.
-- **YAML 1.1 processors** (PyYAML, libyaml-based tools) also read JAML documents,
-  with these known differences: YAML 1.1 types more scalars (`yes`, `no`, `on`,
-  `off`, `0777`, `1_000`, `1:30`, timestamps); `<<` is a merge key; and some 1.2
-  syntax is handled differently, for example tabs after the indentation inside flow
-  collections and a closing bracket at the parent's indentation. Dumpers should
-  prefer output that YAML 1.1 processors read with the same structure.
-- **JSON** texts are JAML documents except for the cases listed in §2.3.
+How YAML 1.2 and YAML 1.1 processors and JSON read JAML documents is described in
+SPEC §2.3 and §2.4, because implementers and users need it as reference. Dumpers
+prefer output that YAML 1.1 processors read with the same structure (§12.4 rule
+10): widely used libraries such as PyYAML and libyaml still implement YAML 1.1,
+and output that only YAML 1.2 tools read correctly would undermine the goal of
+keeping existing tools working.
 
 ## How the spec evolves
 

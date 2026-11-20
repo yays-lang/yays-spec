@@ -18,12 +18,13 @@ notes: |
 ```
 
 - **Every JAML document is a valid YAML 1.2 document.** JAML adds no syntax.
-- **The data model is JSON's**: mappings, sequences and scalars. No anchors,
+- **The data model is JSON's**: mappings, sequences, strings and null. No anchors,
   aliases, tags, multiple documents or complex keys.
-- **Every scalar loads as a string.** `8080`, `3.14`, `true` and `null` load as
-  `"8080"`, `"3.14"`, `"true"` and `"null"`. Converting values is the application's
-  job. A generic YAML parser sees the same structure but typed scalars.
-- **Casts are reported.** When a value would have been a number, boolean or null in
+- **Every scalar loads as a string, except null.** `8080`, `3.14` and `true` load
+  as `"8080"`, `"3.14"` and `"true"`; `null` (or an empty value) loads as null,
+  distinct from `""`. Converting values is the application's job. A generic YAML
+  parser sees the same structure and nulls, but typed numbers and booleans.
+- **Casts are reported.** When a value would have been a number or boolean in
   YAML (on load), or is one in the input (on dump), the processor warns once per
   call and logs every cast.
 - **Anything outside the subset is an error**, reported with its position.

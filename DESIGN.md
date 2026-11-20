@@ -17,10 +17,11 @@ JSON's data model, and drops the rest.
 
 1. **A strict subset of YAML 1.2.** Every JAML document is a valid YAML 1.2
    document, so existing editors, linters and parsers keep working.
-2. **JSON's data model.** Mappings, sequences and scalars. Nothing a JSON document
-   could not hold, apart from comments.
-3. **No type guessing.** Every scalar loads as a string. The document never decides
-   whether `0755`, `1e3`, `no` or `2026-11-20` is a number, boolean or date.
+2. **JSON's data model.** Mappings, sequences, strings and null. Nothing a JSON
+   document could not hold, apart from comments.
+3. **No type guessing.** Every scalar loads as a string, except an explicit or empty
+   null. The document never decides whether `0755`, `1e3`, `no` or `2026-11-20` is
+   a number, boolean or date.
 4. **Loud casts.** Whenever a value changes type, on load or dump, the caller is
    told: once per call as a warning, and per value in the log.
 5. **Strict errors.** Input outside the subset is rejected with a position, never
@@ -52,45 +53,60 @@ JSON's data model, and drops the rest.
 
 ## Key decisions
 
-### All scalars are strings (§2.2, §11)
+### Scalars are strings, apart from null (§2.2, §11)
 
 YAML's type resolution depends on the schema and the YAML version, and the same
 document gives different data in different parsers (the "Norway problem": `NO` is
-`false` in YAML 1.1). JAML removes resolution: every scalar is a string.
+`false` in YAML 1.1). JAML removes resolution for booleans and numbers: those
+scalars are strings.
 
 This is legitimate YAML. YAML 1.2 lets an application choose its schema, and
-JAML's is the failsafe schema with plain scalars also resolved to strings. A YAML
-processor using the core schema sees the same structure with some scalars typed.
+JAML's is the core schema without its boolean, integer and float types. A YAML
+processor using the core schema sees the same structure and the same nulls, with
+some other scalars typed.
 
 The cost is that callers convert values themselves. Casts are reported (§11.3) so
 that a scalar a YAML user would expect to be a number is never silently a string
 without the caller being able to find out.
 
+### Null is kept (§2.2, §3.1, §12)
+
+Null is the one non-string scalar JAML keeps, so that "no value" and "the empty
+string" stay different values. Without it, a dumped `None` and a dumped `""`
+would load back identically, losing information callers routinely depend on
+(optional settings, cleared fields). Null is also unambiguous in a way numbers
+and booleans are not: JSON, YAML 1.1 and the YAML 1.2 core schema all agree that
+`null` (and in YAML, `~` and an empty value) is null, and the host type is
+obvious in every language. Loading it involves no guessing about precision or
+format.
+
+Keys stay strings: a null key is not representable in JSON. A null key on dump
+is refused rather than cast. Casting it to `"null"` would turn "no key" into a
+real string key and could collide with one, and a null key in host data is far
+more often a bug than an intent.
+
 ### Casts on load use the YAML 1.2 core schema (§11.2)
 
 A cast is defined against the YAML 1.2 core schema, not YAML 1.1, because JAML is a
-YAML 1.2 subset. So `yes` and `on` are not reported, while `true`, `42` and `~`
+YAML 1.2 subset. So `yes` and `on` are not reported, while `true` and `42`
 are. Reporting the YAML 1.1 forms too was considered and rejected: they are strings
 in YAML 1.2, and reporting them would make the definition depend on two versions.
 
 ### Dumping casts to strings, with fixed rules (§12)
 
 The dumper accepts the JSON-shaped types of the host language and converts
-non-strings deterministically: integers as plain decimal, booleans as
-`true`/`false`, null as the empty string, floats as a round-trippable decimal.
+numbers and booleans deterministically: integers as plain decimal, booleans as
+`true`/`false`, floats as a round-trippable decimal. Null is written as `null`.
 Everything else is refused, the same way PyYAML's `safe_dump` refuses unknown
 types, because a silent `str()` would hide mistakes.
-
-Null dumps as `""` rather than `null` because JAML has no null: the empty string
-is the closest string, and it is what an empty value (`key:`) loads as.
 
 ### Non-string keys are cast like values (§12.1)
 
 Host-language mappings often have integer or boolean keys (HTTP status codes,
 numeric IDs). JAML keys are strings, so these keys are cast exactly as values are,
 and reported the same way. One rule for keys and values is easier to predict than
-refusing keys that would be accepted as values. Mappings and sequences as keys are
-still refused, since no JSON key can hold them.
+refusing keys that would be accepted as values. Null, mappings and sequences as keys are
+refused, since no JSON key can hold them.
 
 Casting can make two distinct keys equal (`1` and `"1"`). Dropping one would lose
 data silently, so a collision is an error. (Decided for 0.1; was open question Q3.)
@@ -105,12 +121,12 @@ plain scalars. Some output is for programs that only read JSON, so the **json**
 mode writes a JSON text that is also a JAML document. Both modes follow the same
 casting rules, so the same data dumped either way loads back to the same strings.
 
-In json mode every scalar is a JSON string: `8080` is written `"8080"`, never as a
-JSON number. JAML has no numbers, and writing some values unquoted would make json
+In json mode every scalar except null is a JSON string: `8080` is written
+`"8080"`, never as a JSON number, while null is JSON `null`. JAML has no numbers, and writing some values unquoted would make json
 output load differently from jaml output. Characters above U+FFFF are written raw
 because surrogate-pair escapes are an open question in YAML (Q5).
 
-### Quoting typed-looking strings is opt-in (§12.5 rule 3)
+### Quoting typed-looking strings is opt-in (§12.5 rule 4)
 
 A string such as `"8080"` or `"true"` can be written plain (`port: 8080`) or quoted
 (`port: "8080"`). JAML loads both as the same string. The difference only matters
@@ -120,9 +136,9 @@ Plain is the default because it is what people write by hand, and because the
 values usually came from casts anyway (an integer port dumped as `8080` reads
 naturally). Callers whose output is also read by other YAML tools can turn
 quoting on, so those tools see strings too. JAML loaders report the plain forms as
-casts, so nothing changes type silently. The empty string is always quoted,
-because an empty plain value at the root would be an empty document, and
-elsewhere would be reported as a cast from null. (Decided for 0.1; was open
+casts, so nothing changes type silently. Strings that would load as null (`""`,
+`"null"`, `"~"`) are always quoted, because written plain they would come back as
+null. (Decided for 0.1; was open
 question Q2.)
 
 ### Block style and flow style both stay (§7, §8)
@@ -147,8 +163,8 @@ output stays JSON-like.
 
 `key:` with nothing after it is common in configuration files, and it is
 unambiguous. In flow style, `{a}` and `{a: }` are YAML idioms no JSON user would
-write, and they make the flow grammar larger. Empty values load as `""` and are
-reported as casts from null, so they never go unnoticed.
+write, and they make the flow grammar larger. Empty values load as null, as in
+YAML; in flow style, write `null`.
 
 ### Single-line scalars, except block scalars (§9)
 
@@ -170,12 +186,10 @@ key, because both are the string `"1"`.
 ### Empty documents are errors (§6.5)
 
 A document with no node is valid YAML and loads as null in most YAML libraries.
-JAML has no null, and the alternatives were worse: loading `""` would invent a
-value the file doesn't contain, and returning "no document" (e.g. `None`) would
-break the rule that every load returns strings, mappings and sequences. An empty
-or comment-only file is far more often a mistake (a truncated write, the wrong
-path) than an intended empty string, so it is rejected. A document that really is
-an empty string is written `""`. (Decided for 0.1; was open question Q1.)
+JAML rejects it instead: an empty or comment-only file is far more often a mistake
+(a truncated write, the wrong path) than an intended value, and loading null (or
+`""`) would hide that. A document whose value really is null is written `null`,
+and one that is the empty string `""`. (Decided for 0.1; was open question Q1.)
 
 ### One document, optional markers, no directives (§6)
 
@@ -197,8 +211,8 @@ removing any ambiguity. The JSON escapes are all among them.
 ## Interoperability notes
 
 - **YAML 1.2 processors** read JAML documents with the same structure. With the
-  core schema they type some scalars; with the failsafe schema they agree with JAML
-  except that plain scalars may be left unresolved.
+  core schema they agree on nulls and type some other plain scalars as booleans,
+  integers or floats.
 - **YAML 1.1 processors** (PyYAML, libyaml-based tools) also read JAML documents,
   with these known differences: YAML 1.1 types more scalars (`yes`, `no`, `on`,
   `off`, `0777`, `1_000`, `1:30`, timestamps); `<<` is a merge key; and some 1.2

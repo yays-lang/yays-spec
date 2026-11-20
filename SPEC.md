@@ -79,18 +79,20 @@ JAML uses this schema:
 
 - A mapping resolves to a mapping (`tag:yaml.org,2002:map`).
 - A sequence resolves to a sequence (`tag:yaml.org,2002:seq`).
-- **Every scalar resolves to a string** (`tag:yaml.org,2002:str`), whatever its
-  style or content, including the empty scalar.
+- A **plain** scalar that matches the core schema's null pattern (`null`, `Null`,
+  `NULL`, `~`) and the empty scalar resolve to null (`tag:yaml.org,2002:null`).
+- **Every other scalar resolves to a string** (`tag:yaml.org,2002:str`), whatever
+  its style or content.
 
-This is the YAML failsafe schema (§Y10.1) with plain scalars also resolved to
-strings. A generic YAML processor that uses the core schema sees the same
-structure, but types some plain scalars as integers, floats, booleans or nulls.
-JAML reports those scalars as casts (§11.2).
+This is the YAML core schema (§Y10.3) without its boolean, integer and float
+types. A generic YAML processor that uses the core schema sees the same structure
+and the same nulls, but types some other plain scalars as integers, floats or
+booleans. JAML reports those scalars as casts (§11.2).
 
 ### 2.3 Relationship to JSON
 
-The JAML data model is the JSON data model [RFC 8259] with every number,
-`true`, `false` and `null` replaced by a string (§3).
+The JAML data model is the JSON data model [RFC 8259] with every number, `true`
+and `false` replaced by a string (§3). JSON `null` is JAML null.
 
 JAML permits JSON-style flow collections (§8) and double-quoted strings (§9.3), so
 a JSON text is normally also a JAML document with the same structure. The
@@ -115,9 +117,10 @@ error (§6.5). A node is one of:
 - **Mapping**: a collection of key/value pairs. Each key is a string; each value is a
   node.
 - **Sequence**: an ordered list of nodes.
-- **Scalar**: a string, i.e. a sequence of zero or more Unicode code points.
+- **Scalar**: a string (a sequence of zero or more Unicode code points) or null.
+  Null and the empty string are different values.
 
-There are no other node types. In particular there are no numbers, booleans, nulls,
+There are no other node types. In particular there are no numbers, booleans,
 binary values, timestamps, sets, ordered maps or references.
 
 ### 3.2 Mapping keys
@@ -235,8 +238,8 @@ all of its block content is then indented relative to that line.
 
 A document that contains no node (nothing at all, or only blank lines, comments, a
 byte order mark and markers) is valid YAML but is **not** a JAML document. Loaders
-MUST reject it (§11.4). A document whose root is an empty string is written with a
-quoted scalar, e.g. `""`.
+MUST reject it (§11.4). A document whose root is null is written `null`; one whose
+root is the empty string is written `""`.
 
 ---
 
@@ -260,7 +263,7 @@ nested:
 list:
 - a                  # sequence at the key's indentation
 - b
-empty:               # loads as "" (a cast, §11.2)
+empty:               # loads as null
 ```
 
 1. Each entry is a key, optional whitespace, `:` and then the value.
@@ -274,8 +277,8 @@ empty:               # loads as "" (a cast, §11.2)
    comment.
 6. A block sequence value MAY be indented the same as its key.
 7. If no value follows (the next content line is not more indented, and is not a
-   sequence entry at the key's indentation), the value is the empty scalar. It loads
-   as `""`, and is reported as a cast from null (§11.2).
+   sequence entry at the key's indentation), the value is the empty scalar, which
+   loads as null (§2.2), the same as `null`.
 8. `a: b: c` is an error, as in YAML: a mapping cannot start on the same line as the
    key of its parent mapping.
 
@@ -293,7 +296,7 @@ empty:               # loads as "" (a cast, §11.2)
 - [flow, sequence]
 - |
   block scalar
--                    # loads as "" (a cast, §11.2)
+-                    # loads as null
 ```
 
 1. Each entry is `-` followed by whitespace or the end of the line, then the value.
@@ -337,7 +340,7 @@ empty:               # loads as "" (a cast, §11.2)
    JSON. After a plain key, the `:` MUST be followed by whitespace or a line break.
    (`{a:1}` is a plain key `a:1` with no value, and is therefore an error.)
 5. Every pair MUST have a value. `{a}`, `{a: }` and `{a:,}` are not permitted.
-   (Use `{a: ""}`.)
+   (Use `{a: null}` or `{a: ""}`.)
 
 ### 8.3 Separation and multi-line flow collections
 
@@ -446,8 +449,9 @@ folded: >-
    `:`, MUST NOT be longer than 1024 Unicode characters (YAML's limit on implicit
    keys, §Y7.4.2).
 3. A quoted key MAY be empty (`"": value`). A plain key cannot be empty.
-4. A plain key that the core schema would resolve to a non-string type (`200:`,
-   `true:`, `null:`, `~:`) is loaded as a string and reported as a cast
+4. Keys are always strings, never null. A plain key that the core schema would
+   resolve to a non-string type (`200:`, `true:`, `null:`, `~:`) is loaded as a
+   string (`"200"`, `"true"`, `"null"`, `"~"`) and reported as a cast
    (provisional, **[Q8]**).
 
 ---
@@ -495,21 +499,23 @@ A loader reads a JAML document and returns its root node as host-language data:
 
 - mapping → the host's mapping/dictionary type, with string keys;
 - sequence → the host's list/array type;
-- scalar → the host's string type.
+- null (§2.2) → the host's null value (e.g. Python's `None`);
+- any other scalar → the host's string type.
 
-Loaders MUST NOT return any other type for a node, MUST NOT apply type
-resolution, and MUST NOT offer an option that does so while still claiming to load
-JAML. Converting strings to other types is the caller's job.
+Loaders MUST NOT return any other type for a node, MUST NOT resolve booleans,
+integers or floats, and MUST NOT offer an option that does so while still claiming
+to load JAML. Converting strings to other types is the caller's job.
 
 ### 11.2 Casts on load
 
-A **cast** on load is a plain scalar (including the empty scalar of §7.2 rule 7 and
-§7.3 rule 5, and plain keys, §9.5) that the core schema (§Y10.3.2) would resolve to
-a type other than string. Quoted scalars and block scalars are never casts.
+A **cast** on load is a plain scalar that the core schema (§Y10.3.2) would resolve
+to a boolean, integer or float, or a plain key (§9.5) that it would resolve to any
+non-string type, including null. Quoted scalars and block scalars are never casts.
+A null value (§2.2) is not a cast: JAML and the core schema agree on it.
 
 | Core type | Matches (the entire scalar)                                                     |
 |-----------|---------------------------------------------------------------------------------|
-| null      | `null` `Null` `NULL` `~`, or the empty scalar                                   |
+| null      | `null` `Null` `NULL` `~`, or the empty scalar (a cast only as a key)            |
 | bool      | `true` `True` `TRUE` `false` `False` `FALSE`                                    |
 | int       | `[-+]?[0-9]+` · `0o[0-7]+` · `0x[0-9a-fA-F]+`                                  |
 | float     | `[-+]?(\.[0-9]+\|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?` · `[-+]?(\.inf\|\.Inf\|\.INF)` · `\.nan\|\.NaN\|\.NAN` |
@@ -518,8 +524,8 @@ The table follows YAML 1.2.2 §10.3.2 exactly. YAML 1.1 forms such as `yes`, `no
 `on`, `off`, `0777` or `1_000` are **not** casts: the core schema already reads
 them as strings.
 
-The loaded value is the scalar's text as written: `42` loads as `"42"`, `~` as
-`"~"`, `0x1F` as `"0x1F"`, and an empty value as `""`.
+The loaded value is the scalar's text as written: `42` loads as `"42"`, `0x1F` as
+`"0x1F"`, and the key `~:` as `"~"`.
 
 ### 11.3 Reporting casts on load
 
@@ -533,7 +539,7 @@ A loader MUST make casts observable, in two ways:
    - the position of the scalar: 1-based line and column, columns counted in
      Unicode code points;
    - the original scalar text;
-   - the core type it would have had (null, bool, int or float).
+   - the core type it would have had (bool, int or float; or null, for a key).
 
 Reporting MUST NOT change the loaded data.
 
@@ -559,21 +565,21 @@ A dumper accepts these kinds of host-language value:
 | integer   | scalar (§12.2)    | yes   |
 | float     | scalar (§12.2)    | yes   |
 | boolean   | scalar (§12.2)    | yes   |
-| null      | scalar `""`       | yes   |
+| null      | null (§12.5, §12.6) | no  |
 | mapping   | mapping           | no    |
 | sequence (including fixed-length tuples) | sequence | no |
 
 1. A dumper MUST refuse every other kind of value (decimal and arbitrary-precision
    numbers other than integers, dates and times, byte strings, sets, custom objects,
    ...) with an error. It MUST NOT convert them to strings implicitly.
-2. A mapping key MUST be a string, integer, float, boolean or null. A key of any
-   other kind (including a mapping, a sequence or a tuple) MUST be refused with an
-   error.
-3. Integer, float, boolean and null keys are cast to strings by exactly the rules
-   for values (§12.2), and reported as casts (§12.3): `{8080: x}` is written with
-   the key `8080`, `{None: x}` with the key `""`.
+2. A mapping key MUST be a string, integer, float or boolean. A key of any other
+   kind MUST be refused with an error, including null (keys cannot be null, §3.2),
+   a mapping, a sequence or a tuple.
+3. Integer, float and boolean keys are cast to strings by exactly the rules for
+   values (§12.2), and reported as casts (§12.3): `{8080: x}` is written with the
+   key `8080`.
 4. If two keys of one mapping give the same string after casting (e.g. `1` and
-   `"1"`, `True` and `"true"`, null and `""`), the dumper MUST refuse the input
+   `"1"`, `True` and `"true"`), the dumper MUST refuse the input
    with an error naming the mapping's path and the colliding keys. It MUST NOT
    drop or merge either entry.
 5. Whether subclasses or wrappers of accepted kinds are accepted is left to each
@@ -588,7 +594,6 @@ A dumper accepts these kinds of host-language value:
 |-----------|-----------------------------------------------------------------------|
 | integer   | Decimal digits, with a leading `-` if negative; no `+`, no leading zeros, no separators. |
 | boolean   | `true` or `false`                                                     |
-| null      | the empty string                                                      |
 | float     | A decimal representation that converts back to the same value. NaN is `nan`, infinities are `inf` and `-inf`. The exact format is **open** (**[Q4]**). |
 
 Notes:
@@ -598,6 +603,8 @@ Notes:
   parser reads them as strings.
 - After dumping, the data no longer records the original type. Loading the output
   gives the strings, not the original values.
+- Null values are not cast. They are written as null (§12.5 rule 3, §12.6 rule 3)
+  and load back as null.
 
 ### 12.3 Reporting casts on dump
 
@@ -613,11 +620,12 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
 
 1. Output MUST be a JAML document (and therefore valid YAML 1.2.2).
 2. Loading the output with a conforming loader MUST give the input data, with the
-   casts of §12.2 applied and mapping order aside (§3.3).
+   casts of §12.1 and §12.2 applied and mapping order aside (§3.3). In particular,
+   null values load back as null and strings load back as strings.
 3. Output MUST be UTF-8 without a byte order mark, with LF line breaks (§4).
 4. A dumper MUST choose a scalar style that loads back as the exact string: for
-   example, it MUST quote strings that are empty, have leading or trailing
-   whitespace, start with an indicator, contain `: ` or ` #`, contain line breaks
+   example, it MUST quote strings that are empty or would load as null (`null`,
+   `Null`, `NULL`, `~`), have leading or trailing whitespace, start with an indicator, contain `: ` or ` #`, contain line breaks
    (unless written as a block scalar), or would be read as a document marker.
 5. A dumper MUST escape, in double quotes, any character not allowed raw by §4.2.
 6. A dumper MUST refuse, with an error, a mapping key whose written form would
@@ -636,17 +644,20 @@ The jaml mode writes conventional, hand-editable JAML.
    caller asks for flow style. Empty ones MUST be written as `{}` and `[]`.
 2. Scalars SHOULD be written plain where §12.4 rule 4 allows it, and quoted or as
    block scalars otherwise.
-3. **Quoting typed-looking strings.** A dumper MUST offer an option, **off by
-   default**, that quotes every string the core schema would resolve to a
-   non-string type if it were written plain (the patterns of §11.2, e.g. `42`,
-   `3.14`, `true`, `null`, `~`).
+3. A null value is written as the plain scalar `null`.
+4. **Quoting typed-looking strings.** A dumper MUST offer an option, **off by
+   default**, that quotes every string the core schema would resolve to a boolean,
+   integer or float if it were written plain (the patterns of §11.2, e.g. `42`,
+   `3.14`, `true`).
    - Off: such strings are written plain (`port: 8080`). JAML loaders read them back
      as the same strings and report them as casts (§11.2). Generic YAML processors
      read them as typed values.
    - On: they are quoted (`port: "8080"`). Every YAML 1.2 processor then reads them
      as strings, and JAML loaders do not report them as casts.
-   - The empty string is always quoted (§12.4 rule 4), whatever this option says.
-4. A dumper SHOULD NOT write a trailing `,` in flow collections.
+   - Strings that would load as null (`""`, `"null"`, `"~"`, ...) are always
+     quoted (§12.4 rule 4), whatever this option says, so null and the empty string
+     stay distinct.
+5. A dumper SHOULD NOT write a trailing `,` in flow collections.
 
 ### 12.6 The json mode
 
@@ -655,9 +666,10 @@ The json mode writes a document that is both a JAML document and a JSON text
 
 1. Output MUST be a JSON text as defined by RFC 8259, and MUST satisfy §12.4.
 2. Every mapping is written as a JSON object and every sequence as a JSON array.
-3. Every scalar, including every key, is written as a JSON string (double-quoted).
-   Casts still apply (§12.2): an integer `8080` is written `"8080"`, a boolean
-   `"true"`, null `""`. JSON numbers, `true`, `false` and `null` are never written.
+3. A null value is written as JSON `null`. Every other scalar, including every
+   key, is written as a JSON string (double-quoted). Casts still apply (§12.1,
+   §12.2): an integer `8080` is written `"8080"`, a boolean `"true"`. JSON numbers,
+   `true` and `false` are never written.
 4. Only escapes that JSON and YAML share are used: `\"`, `\\`, `\/`, `\b`, `\f`,
    `\n`, `\r`, `\t` and `\uHHHH`. Characters U+0000–U+001F, U+007F–U+0084,
    U+0086–U+009F, U+FFFE and U+FFFF MUST be escaped with `\uHHHH` (or the short
@@ -768,7 +780,7 @@ compact-collection(i) ::= map-entry(i) l-comment* ( s-indent(i) map-entry(i) l-c
 block-value(m, c) ::= s-white+ flow-node(m) s-b-comment        /* same line */
                     | s-white+ block-scalar(m)                  /* same line */
                     | s-b-comment l-comment* next-line-value(m, c)
-                    | s-b-comment                              /* empty scalar */
+                    | s-b-comment                              /* empty scalar: null */
 
 next-line-value(m, map) ::= block-mapping(m) | block-sequence(m - 1)   /* compact: seq at key's indentation */
                           | s-indent(>m) flow-node(m) s-b-comment
@@ -834,12 +846,12 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 | Q5   | `\u` escapes in U+D800–U+DFFF: combine a valid high/low pair into one code point (as JSON does), or reject? Lone surrogates? YAML 1.2.2 does not say. | Combine valid pairs; reject lone surrogates. |
 | Q6   | File extension and media type: `.yaml`/`.yml` (valid YAML) or a dedicated one? Depends on the final name. | Use `.yaml`. |
 | Q7   | Should `%YAML 1.2` be permitted, to tell YAML 1.1 processors which version applies? | Not permitted. |
-| Q8   | Are plain keys that the core schema types (`200:`, `true:`, `null:`) permitted and cast, or refused? Since dumpers cast non-string keys (§12.1 rule 3) and write typed-looking strings plain by default (§12.5 rule 3), refusing them would require dumpers to always quote such keys. | Permitted and cast. |
+| Q8   | Are plain keys that the core schema types (`200:`, `true:`, `null:`) permitted and cast, or refused? Since dumpers cast non-string keys (§12.1 rule 3) and write typed-looking strings plain by default (§12.5 rule 4), refusing them would require dumpers to always quote such keys. | Permitted and cast. |
 
 Decided questions (IDs are not reused):
 
 - **Q1** Empty documents: an error (§6.5). Decided in 0.1.
 - **Q2** Quoting typed-looking strings on dump: a jaml-mode option, off by default;
-  always quoted in json mode (§12.5 rule 3, §12.6). Decided in 0.1.
+  always quoted in json mode (§12.5 rule 4, §12.6). Decided in 0.1.
 - **Q3** Non-string keys on dump: cast like values; collisions after casting are
   errors (§12.1 rules 2–4). Decided in 0.1.

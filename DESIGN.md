@@ -84,6 +84,20 @@ types, because a silent `str()` would hide mistakes.
 Null dumps as `""` rather than `null` because JAML has no null: the empty string
 is the closest string, and it is what an empty value (`key:`) loads as.
 
+### Non-string keys are cast like values (§12.1)
+
+Host-language mappings often have integer or boolean keys (HTTP status codes,
+numeric IDs). JAML keys are strings, so these keys are cast exactly as values are,
+and reported the same way. One rule for keys and values is easier to predict than
+refusing keys that would be accepted as values. Mappings and sequences as keys are
+still refused, since no JSON key can hold them.
+
+Casting can make two distinct keys equal (`1` and `"1"`). Dropping one would lose
+data silently, so a collision is an error. (Decided for 0.1; was open question Q3.)
+
+Loading such output back depends on plain keys like `8080:` being allowed, which
+is open question Q8 (provisionally allowed and reported as casts).
+
 ### Two output modes: jaml and json (§12.4–§12.6)
 
 Most output is for people, so the default **jaml** mode writes block style with

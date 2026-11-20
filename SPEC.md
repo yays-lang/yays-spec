@@ -566,13 +566,21 @@ A dumper accepts these kinds of host-language value:
 1. A dumper MUST refuse every other kind of value (decimal and arbitrary-precision
    numbers other than integers, dates and times, byte strings, sets, custom objects,
    ...) with an error. It MUST NOT convert them to strings implicitly.
-2. Mapping keys MUST be strings. Whether keys of the other scalar kinds are cast or
-   refused is **open** (**[Q3]**).
-3. Whether subclasses or wrappers of accepted kinds are accepted is left to each
+2. A mapping key MUST be a string, integer, float, boolean or null. A key of any
+   other kind (including a mapping, a sequence or a tuple) MUST be refused with an
+   error.
+3. Integer, float, boolean and null keys are cast to strings by exactly the rules
+   for values (§12.2), and reported as casts (§12.3): `{8080: x}` is written with
+   the key `8080`, `{None: x}` with the key `""`.
+4. If two keys of one mapping give the same string after casting (e.g. `1` and
+   `"1"`, `True` and `"true"`, null and `""`), the dumper MUST refuse the input
+   with an error naming the mapping's path and the colliding keys. It MUST NOT
+   drop or merge either entry.
+5. Whether subclasses or wrappers of accepted kinds are accepted is left to each
    implementation, and MUST be documented by it.
-4. Where a language's boolean type is also an integer type, a dumper MUST treat a
+6. Where a language's boolean type is also an integer type, a dumper MUST treat a
    boolean as a boolean.
-5. Input containing a reference cycle MUST be refused with an error.
+7. Input containing a reference cycle MUST be refused with an error.
 
 ### 12.2 Casting rules
 
@@ -596,8 +604,9 @@ Notes:
 A dumper MUST report casts as in §11.3, except that the detail record contains:
 
 - the path of the value from the root (the mapping keys and sequence indexes that
-  lead to it), in a form that identifies it unambiguously;
-- the original value;
+  lead to it), in a form that identifies it unambiguously; for a cast key, the path
+  of its mapping, and an indication that the key (not its value) was cast;
+- the original value or key;
 - its original type.
 
 ### 12.4 Output requirements (all modes)
@@ -821,15 +830,16 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 
 | ID   | Question | Provisional answer |
 |------|----------|--------------------|
-| Q3   | On dump, are mapping keys of integer, float, boolean or null type cast to strings (and reported), or refused? If cast, a collision such as `{1: a, "1": b}` is an error. | None. |
 | Q4   | Exact, language-neutral format for dumped floats (e.g. `1e+100` vs `1e100`, `100.0` vs `100`). pyJAML uses Python's `repr()`. | Shortest round-trip representation. |
 | Q5   | `\u` escapes in U+D800–U+DFFF: combine a valid high/low pair into one code point (as JSON does), or reject? Lone surrogates? YAML 1.2.2 does not say. | Combine valid pairs; reject lone surrogates. |
 | Q6   | File extension and media type: `.yaml`/`.yml` (valid YAML) or a dedicated one? Depends on the final name. | Use `.yaml`. |
 | Q7   | Should `%YAML 1.2` be permitted, to tell YAML 1.1 processors which version applies? | Not permitted. |
-| Q8   | Are plain keys that the core schema types (`200:`, `true:`, `null:`) permitted and cast, or refused? | Permitted and cast. |
+| Q8   | Are plain keys that the core schema types (`200:`, `true:`, `null:`) permitted and cast, or refused? Since dumpers cast non-string keys (§12.1 rule 3) and write typed-looking strings plain by default (§12.5 rule 3), refusing them would require dumpers to always quote such keys. | Permitted and cast. |
 
 Decided questions (IDs are not reused):
 
 - **Q1** Empty documents: an error (§6.5). Decided in 0.1.
 - **Q2** Quoting typed-looking strings on dump: a jaml-mode option, off by default;
   always quoted in json mode (§12.5 rule 3, §12.6). Decided in 0.1.
+- **Q3** Non-string keys on dump: cast like values; collisions after casting are
+  errors (§12.1 rules 2–4). Decided in 0.1.

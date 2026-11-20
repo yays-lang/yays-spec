@@ -1,0 +1,781 @@
+# JAML Specification
+
+**Version:** 0.1 (draft) · **Date:** 2026-11-20 · **Status:** working draft, not stable
+
+> The name "JAML" is under review and may change. This document is the source of
+> truth for every JAML implementation. Rationale for the choices made here is in
+> [DESIGN.md](DESIGN.md). Open questions are marked **[Q*n*]** and listed in
+> [Appendix B](#appendix-b-open-questions).
+
+---
+
+## 1. Introduction
+
+### 1.1 Scope
+
+JAML is a strict subset of YAML 1.2 whose data model is JSON's, plus end-of-line
+comments. This document defines:
+
+- which YAML 1.2 syntax a JAML document may use (§4–§10),
+- how a JAML document is turned into data (loading, §11),
+- how data is turned into a JAML document (dumping, §12),
+- what conforming documents, loaders and dumpers must do (§13).
+
+### 1.2 Notational conventions
+
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD",
+"SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this
+document are to be interpreted as described in BCP 14 [RFC 2119] [RFC 8174] when,
+and only when, they appear in all capitals, as shown here.
+
+Unless stated otherwise, "YAML" means YAML 1.2.2 [YAML], and "§Y*n*" refers to a
+section of that specification. Examples are informative. Characters are written as
+`U+XXXX`. "Whitespace" means space (U+0020) and tab (U+0009) only.
+
+### 1.3 Normative references
+
+- **[YAML]** O. Ben-Kiki, C. Evans, I. döt Net, T. Müller, P. Antoniou, E. Aro,
+  T. Smith. *YAML Ain't Markup Language (YAML™) revision 1.2.2*, 2021-10-01.
+  <https://yaml.org/spec/1.2.2/>
+- **[RFC 8259]** T. Bray, Ed. *The JavaScript Object Notation (JSON) Data
+  Interchange Format*, 2017.
+- **[RFC 3629]** F. Yergeau. *UTF-8, a transformation format of ISO 10646*, 2003.
+- **[RFC 2119]**, **[RFC 8174]** Key words for use in RFCs to indicate requirement
+  levels.
+- **[Unicode]** The Unicode Standard, current version.
+
+### 1.4 Terminology
+
+- **Document**: a character stream that is checked against this specification. A
+  *JAML document* is one that conforms to it.
+- **Node**: a mapping, a sequence or a scalar (§3).
+- **Loader**: software that reads a document and produces data (§11).
+- **Dumper**: software that writes data as a document (§12). Also called an
+  *emitter*.
+- **Processor**: a loader, a dumper, or both.
+- **Core schema**: the YAML 1.2 Core Schema (§Y10.3).
+- **Cast**: a change of type between the data a user sees and the data JAML
+  represents. On load, a scalar that the core schema would resolve to a non-string
+  type (§11.2). On dump, a non-string input value converted to a string (§12.2).
+
+---
+
+## 2. Relationship to YAML and JSON
+
+### 2.1 Subset of YAML
+
+Every JAML document MUST be a valid YAML 1.2.2 stream containing at most one
+document. JAML adds no syntax that YAML lacks. It only restricts which YAML
+constructs may appear.
+
+For every construct JAML permits, its meaning (structure, scalar content, line
+folding, escaping, chomping, and so on) is exactly the meaning YAML gives it. The
+only difference is the schema used to resolve scalars (§2.2).
+
+### 2.2 The JAML schema
+
+YAML lets an application choose the schema that resolves untagged nodes (§Y10).
+JAML uses this schema:
+
+- A mapping resolves to a mapping (`tag:yaml.org,2002:map`).
+- A sequence resolves to a sequence (`tag:yaml.org,2002:seq`).
+- **Every scalar resolves to a string** (`tag:yaml.org,2002:str`), whatever its
+  style or content, including the empty scalar.
+
+This is the YAML failsafe schema (§Y10.1) with plain scalars also resolved to
+strings. A generic YAML processor that uses the core schema sees the same
+structure, but types some plain scalars as integers, floats, booleans or nulls.
+JAML reports those scalars as casts (§11.2).
+
+### 2.3 Relationship to JSON
+
+The JAML data model is the JSON data model [RFC 8259] with every number,
+`true`, `false` and `null` replaced by a string (§3).
+
+JAML permits JSON-style flow collections (§8) and double-quoted strings (§9.3), so
+a JSON text is normally also a JAML document with the same structure. The
+exceptions are JSON texts that:
+
+1. contain duplicate object keys (§3.2);
+2. contain a key longer than 1024 characters (§9.5);
+3. contain a raw character that YAML does not allow, such as U+007F or U+0080–U+009F
+   (§4.2);
+4. use a lone carriage return as whitespace (§4.3);
+5. contain `\u` escapes that form a lone surrogate (§9.3, **[Q5]**).
+
+---
+
+## 3. Data model
+
+### 3.1 Nodes
+
+A JAML document represents exactly one node (subject to **[Q1]**). A node is one of:
+
+- **Mapping**: a collection of key/value pairs. Each key is a string; each value is a
+  node.
+- **Sequence**: an ordered list of nodes.
+- **Scalar**: a string, i.e. a sequence of zero or more Unicode code points.
+
+There are no other node types. In particular there are no numbers, booleans, nulls,
+binary values, timestamps, sets, ordered maps or references.
+
+### 3.2 Mapping keys
+
+1. Every key MUST be a scalar. Mappings and sequences MUST NOT be used as keys.
+2. Keys MUST be unique within a mapping. Two keys are the same if their string
+   values (after quote removal and escape processing) are the same sequence of code
+   points. No Unicode normalization is applied. Because every scalar is a string,
+   `1` and `"1"` are the same key, as are `true` and `'true'`.
+3. A document with a duplicate key is not a JAML document.
+
+### 3.3 Order
+
+Mapping order is not part of the data model, as in JSON and YAML. Loaders SHOULD
+preserve the order of mapping entries as written, where the host language's
+mapping type allows it. Dumpers SHOULD write entries in the order the input
+mapping provides them, unless the caller asks for another order (e.g. sorted keys).
+
+Sequence order is significant and MUST be preserved.
+
+---
+
+## 4. Character stream
+
+### 4.1 Encoding
+
+A JAML document MUST be encoded in UTF-8 [RFC 3629]. UTF-16 and UTF-32, which YAML
+also allows, are not permitted.
+
+A document MAY begin with a byte order mark (U+FEFF). Loaders MUST accept and
+ignore it. Dumpers MUST NOT write one. A byte order mark anywhere else is an error.
+
+### 4.2 Characters
+
+A document MUST contain only these characters (YAML's `c-printable`, §Y5.1):
+
+    U+0009, U+000A, U+000D, U+0020–U+007E, U+0085,
+    U+00A0–U+D7FF, U+E000–U+FFFD, U+10000–U+10FFFF
+
+Other characters can appear in string values only through escape sequences in
+double-quoted scalars (§9.3).
+
+### 4.3 Line breaks
+
+A line break is either LF (U+000A) or CR LF (U+000D U+000A). A CR that is not
+followed by LF is an error. (YAML also allows a lone CR; JAML does not.)
+
+A line break inside a scalar's content is loaded as LF, as YAML specifies (§Y5.4).
+Dumpers MUST write LF line breaks and SHOULD end the document with a line break.
+
+U+0085, U+2028 and U+2029 are not line breaks. They are ordinary content
+characters.
+
+### 4.4 Indentation
+
+Indentation is made of spaces (U+0020) only. A tab MUST NOT be used as
+indentation (§Y6.1). Tabs MAY appear as separation whitespace where YAML allows
+them, such as before a comment or between flow tokens (§8.3).
+
+The indentation of a line is the number of spaces it begins with. Each block
+collection chooses its own indentation (§7.1); JAML does not require a fixed
+number of spaces per level.
+
+---
+
+## 5. Comments
+
+1. A comment begins with `#` and ends at the end of the line. Its text MUST NOT be
+   loaded as data.
+2. A `#` begins a comment only if it is at the start of a line or follows
+   whitespace, and is not inside a quoted scalar or a block scalar. `#` elsewhere is
+   part of a scalar (e.g. `a#b`, `"#tag"`).
+3. A comment MAY occupy a whole line, at any indentation, or follow content on a
+   line. These are both end-of-line comments.
+4. A comment MAY follow a block scalar header (`| # note`). Lines inside a block
+   scalar's content are content, not comments, even if they begin with `#`.
+5. A comment MAY appear inside a multi-line flow collection (§8.3).
+
+There are no block comments or inline comments that end before the line does.
+
+---
+
+## 6. Document structure
+
+### 6.1 One document
+
+A JAML stream contains at most one document. Multiple documents are not permitted.
+
+### 6.2 Document markers
+
+1. A document MAY begin with a document start marker `---` on a line of its own,
+   at column 1, optionally followed by whitespace and a comment. Only comment lines
+   and blank lines may come before it. Content MUST NOT follow `---` on the same
+   line.
+2. A document MAY end with a document end marker `...` on a line of its own, at
+   column 1, optionally followed by whitespace and a comment. Only comment lines and
+   blank lines may follow it.
+3. Each marker MAY appear at most once.
+4. A line that begins at column 1 with `---` or `...` followed by whitespace or the
+   end of the line is always a marker, never content.
+5. Dumpers SHOULD NOT write either marker unless the caller asks for it.
+
+### 6.3 Directives
+
+Directives (`%YAML`, `%TAG` and reserved directives, §Y6.8) are not permitted
+(**[Q7]**). A `%` at column 1 before the document start is an error.
+
+### 6.4 Root node
+
+The root node MAY be a block mapping, a block sequence, a flow collection, a
+flow scalar or a block scalar. Its first line MAY be indented (as YAML allows), and
+all of its block content is then indented relative to that line.
+
+### 6.5 Empty documents
+
+A document that contains no node (only blank lines, comments and markers) is valid
+YAML. Its meaning in JAML is **open** (**[Q1]**).
+
+---
+
+## 7. Block collections
+
+### 7.1 Indentation rules
+
+A block collection's entries all start at the same indentation, which MUST be
+greater than the indentation of the node that contains it. The exception is a
+block sequence that is the value of a mapping entry (§7.2 rule 6), which MAY start
+at the same indentation as its key. A line indented less than the current
+collection's entries ends that collection.
+
+### 7.2 Block mappings
+
+```yaml
+name: example        # plain key and value
+"quoted key": 'value'
+nested:
+  inner: value
+list:
+- a                  # sequence at the key's indentation
+- b
+empty:               # loads as "" (a cast, §11.2)
+```
+
+1. Each entry is a key, optional whitespace, `:` and then the value.
+2. The key MUST be a single-line plain, single-quoted or double-quoted scalar
+   (§9.5). Explicit keys (`? key`) and empty keys are not permitted.
+3. The `:` MUST be followed by whitespace or the end of the line.
+4. The value MAY start on the same line: a flow node (§8, §9.1–§9.3) followed only
+   by optional whitespace and a comment, or a block scalar header (§9.4).
+5. The value MAY instead start on a following line indented more than the key: a
+   block collection, or a flow node followed only by optional whitespace and a
+   comment.
+6. A block sequence value MAY be indented the same as its key.
+7. If no value follows (the next content line is not more indented, and is not a
+   sequence entry at the key's indentation), the value is the empty scalar. It loads
+   as `""`, and is reported as a cast from null (§11.2).
+8. `a: b: c` is an error, as in YAML: a mapping cannot start on the same line as the
+   key of its parent mapping.
+
+### 7.3 Block sequences
+
+```yaml
+- plain
+- "quoted"
+- key: value         # compact mapping
+  other: value
+- - nested           # compact sequence
+  - sequence
+-
+  key: value         # nested collection on the following line
+- [flow, sequence]
+- |
+  block scalar
+-                    # loads as "" (a cast, §11.2)
+```
+
+1. Each entry is `-` followed by whitespace or the end of the line, then the value.
+2. The value MAY be any of the forms in §7.2 rules 4 and 5.
+3. **Compact collections.** The value MAY be a block mapping or block sequence that
+   starts on the same line as the `-`. Its indentation is the column of its first
+   character. The `-` and the collection MUST then be separated by spaces only.
+4. A nested block collection that starts on a following line MUST be indented more
+   than the `-`.
+5. An entry with no value is the empty scalar, as in §7.2 rule 7.
+
+---
+
+## 8. Flow collections
+
+### 8.1 Flow sequences
+
+```yaml
+[a, "b", 'c', [nested], {k: v}]
+```
+
+1. A flow sequence is `[`, zero or more nodes separated by `,`, then `]`.
+2. A trailing `,` before `]` is not permitted.
+3. Each entry MUST be a flow node. Single-pair entries (`[a: b]`, §Y7.4.1) and
+   empty entries are not permitted.
+
+### 8.2 Flow mappings
+
+```yaml
+- {a: 1, "b": "two", 'c': [3]}
+- {"json":"style","n":-1}     # JSON style: value directly after ":"
+```
+
+1. A flow mapping is `{`, zero or more key/value pairs separated by `,`, then `}`.
+2. A trailing `,` before `}` is not permitted.
+3. Each pair is a key, optional whitespace, `:` and a value. Keys follow §9.5. The
+   key and its `:` MUST be on the same line.
+4. After a quoted key, the value MAY directly follow the `:` (`{"a":1}`), as in
+   JSON. After a plain key, the `:` MUST be followed by whitespace or a line break.
+   (`{a:1}` is a plain key `a:1` with no value, and is therefore an error.)
+5. Every pair MUST have a value. `{a}`, `{a: }` and `{a:,}` are not permitted.
+   (Use `{a: ""}`.)
+
+### 8.3 Separation and multi-line flow collections
+
+1. Tokens inside a flow collection MAY be separated by whitespace, line breaks,
+   comments and blank lines.
+2. Each continuation line of a flow collection MUST be indented at least one space
+   more than the block indentation that contains it. At the root, any indentation
+   (including none) is allowed. After that required indentation, a line MAY
+   continue with further spaces or tabs.
+3. A flow collection MUST NOT contain a block collection or block scalar.
+
+```yaml
+servers: [
+    "alpha",          # continuation lines indented more than "servers"
+    "beta"
+  ]
+```
+
+---
+
+## 9. Scalars
+
+All scalars load as strings (§2.2). The style chosen only affects how the string
+is written.
+
+### 9.1 Plain scalars
+
+1. A plain scalar MUST be on a single line. Multi-line plain scalars (§Y7.3.3) are
+   not permitted.
+2. It MUST NOT start with an indicator character (`-` `?` `:` `,` `[` `]` `{` `}`
+   `#` `&` `*` `!` `|` `>` `'` `"` `%` `@` `` ` ``), except that `-`, `?` and `:`
+   MAY start it when followed by a non-whitespace character that is allowed in a
+   plain scalar (so `-1`, `-x` and `:path` are plain scalars, but `- x` is not).
+3. It MUST NOT contain `: ` (colon followed by whitespace) or ` #` (whitespace
+   followed by `#`), and MUST NOT end with `:`.
+4. Inside a flow collection it MUST NOT contain `,` `[` `]` `{` `}`.
+5. Leading and trailing whitespace is not part of the value.
+6. It MUST NOT be empty. An absent value is described in §7.2 rule 7.
+
+```yaml
+plain: hello world
+url: https://example.com/a#b
+negative: -1
+version: 1.2.3
+```
+
+### 9.2 Single-quoted scalars
+
+1. A single-quoted scalar MUST be on a single line.
+2. Inside the quotes, `''` stands for one `'`. There are no other escapes; `\` is an
+   ordinary character.
+
+```yaml
+- 'it''s'          # it's
+- 'C:\path'        # C:\path
+```
+
+### 9.3 Double-quoted scalars
+
+1. A double-quoted scalar MUST be on a single line. Line folding and escaped line
+   breaks inside double quotes (§Y7.3.1) are not permitted.
+2. Escape sequences have the meaning YAML gives them (§Y5.7). All of YAML's
+   single-line escapes are permitted:
+
+   | Escape        | Code point        | Escape       | Code point |
+   |---------------|-------------------|--------------|------------|
+   | `\0`          | U+0000            | `\"`         | U+0022     |
+   | `\a`          | U+0007            | `\/`         | U+002F     |
+   | `\b`          | U+0008            | `\\`         | U+005C     |
+   | `\t`, `\`TAB  | U+0009            | `\N`         | U+0085     |
+   | `\n`          | U+000A            | `\_`         | U+00A0     |
+   | `\v`          | U+000B            | `\L`         | U+2028     |
+   | `\f`          | U+000C            | `\P`         | U+2029     |
+   | `\r`          | U+000D            | `\xHH`       | 8-bit      |
+   | `\e`          | U+001B            | `\uHHHH`     | 16-bit     |
+   | `\` SPACE     | U+0020            | `\UHHHHHHHH` | 32-bit     |
+
+3. Any other character after `\` is an error.
+4. How `\u` escapes in the surrogate range (U+D800–U+DFFF) are handled is
+   **open** (**[Q5]**).
+
+### 9.4 Block scalars
+
+```yaml
+literal: |
+  line one
+  line two
+folded: >-
+  folded into
+  one line
+```
+
+1. Literal (`|`) and folded (`>`) block scalars are permitted, with the optional
+   indentation indicator (`1`–`9`) and chomping indicator (`-`, `+`) in either
+   order (§Y8.1.1).
+2. The header MAY be followed by whitespace and a comment, and by nothing else.
+3. A block scalar MUST start on the line of its key or `-` (or be the root node).
+4. Content, indentation detection, folding and chomping follow YAML exactly
+   (§Y8.1). Content lines are not checked for comments, quotes or indicators.
+
+### 9.5 Keys
+
+1. A key MUST be a plain, single-quoted or double-quoted scalar on a single line.
+   Block scalars and flow collections MUST NOT be used as keys.
+2. The key, from its first character up to and including any whitespace before the
+   `:`, MUST NOT be longer than 1024 Unicode characters (YAML's limit on implicit
+   keys, §Y7.4.2).
+3. A quoted key MAY be empty (`"": value`). A plain key cannot be empty.
+4. A plain key that the core schema would resolve to a non-string type (`200:`,
+   `true:`, `null:`, `~:`) is loaded as a string and reported as a cast
+   (provisional, **[Q8]**).
+
+---
+
+## 10. YAML features not in JAML
+
+A document that uses any of these is not a JAML document. Loaders MUST reject it
+(§11.4).
+
+| Feature                                     | YAML        | JAML rule |
+|---------------------------------------------|-------------|-----------|
+| Encodings other than UTF-8                  | §Y5.2       | §4.1      |
+| Lone CR line breaks                         | §Y5.4       | §4.3      |
+| Tabs in indentation (already invalid YAML)  | §Y6.1       | §4.4      |
+| Directives (`%YAML`, `%TAG`, reserved)      | §Y6.8       | §6.3      |
+| Multiple documents; repeated `---` / `...`  | §Y9.2       | §6.1, §6.2|
+| Content on the `---` line                   | §Y9.1.3     | §6.2      |
+| Node tags (`!foo`, `!!str`, `!<...>`)       | §Y6.9.1     | §3.1      |
+| Anchors (`&a`) and aliases (`*a`)           | §Y6.9.2, §Y7.1 | §3.1   |
+| Explicit keys (`? key`)                     | §Y8.2.2     | §9.5      |
+| Collection keys and empty keys              | §Y7.4, §Y8.2.2 | §3.2, §7.2 |
+| Duplicate keys (already invalid YAML)       | §Y3.2.1.1   | §3.2      |
+| Multi-line plain, single- or double-quoted scalars | §Y7.3 | §9.1–§9.3 |
+| Flow single-pair entries (`[a: b]`)         | §Y7.4.1     | §8.1      |
+| Flow entries without a value (`{a}`, `{a: }`) | §Y7.4    | §8.2      |
+| Trailing `,` in flow collections            | §Y7.4       | §8.1, §8.2|
+| Block collections or block scalars inside flow (already invalid YAML) | §Y7 | §8.3 |
+
+Notes:
+
+- The `<<` merge key is a YAML 1.1 type and is not part of YAML 1.2. In JAML, `<<`
+  is an ordinary string key with no special meaning (and since aliases are not
+  permitted, the usual `<<: *base` form cannot be written).
+- Features marked "already invalid YAML" are listed so implementations give a clear
+  error for them.
+
+---
+
+## 11. Loading
+
+### 11.1 Result
+
+A loader reads a JAML document and returns its root node as host-language data:
+
+- mapping → the host's mapping/dictionary type, with string keys;
+- sequence → the host's list/array type;
+- scalar → the host's string type.
+
+Loaders MUST NOT return any other type for a node, MUST NOT apply type
+resolution, and MUST NOT offer an option that does so while still claiming to load
+JAML. Converting strings to other types is the caller's job.
+
+### 11.2 Casts on load
+
+A **cast** on load is a plain scalar (including the empty scalar of §7.2 rule 7 and
+§7.3 rule 5, and plain keys, §9.5) that the core schema (§Y10.3.2) would resolve to
+a type other than string. Quoted scalars and block scalars are never casts.
+
+| Core type | Matches (the entire scalar)                                                     |
+|-----------|---------------------------------------------------------------------------------|
+| null      | `null` `Null` `NULL` `~`, or the empty scalar                                   |
+| bool      | `true` `True` `TRUE` `false` `False` `FALSE`                                    |
+| int       | `[-+]?[0-9]+` · `0o[0-7]+` · `0x[0-9a-fA-F]+`                                  |
+| float     | `[-+]?(\.[0-9]+\|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?` · `[-+]?(\.inf\|\.Inf\|\.INF)` · `\.nan\|\.NaN\|\.NAN` |
+
+The table follows YAML 1.2.2 §10.3.2 exactly. YAML 1.1 forms such as `yes`, `no`,
+`on`, `off`, `0777` or `1_000` are **not** casts: the core schema already reads
+them as strings.
+
+The loaded value is the scalar's text as written: `42` loads as `"42"`, `~` as
+`"~"`, `0x1F` as `"0x1F"`, and an empty value as `""`.
+
+### 11.3 Reporting casts on load
+
+A loader MUST make casts observable, in two ways:
+
+1. **Summary.** Once per load operation, if at least one cast occurred, the loader
+   MUST issue a single warning through the host language's warning mechanism. It
+   MUST be possible for the caller to filter the warning or turn it into an error.
+2. **Detail.** For every cast, the loader MUST emit a diagnostic record (e.g. a log
+   record at an informational level) containing:
+   - the position of the scalar: 1-based line and column, columns counted in
+     Unicode code points;
+   - the original scalar text;
+   - the core type it would have had (null, bool, int or float).
+
+Reporting MUST NOT change the loaded data.
+
+### 11.4 Errors
+
+1. A loader MUST reject a document that is not a JAML document. It MUST NOT
+   silently accept, repair or reinterpret it.
+2. The error SHOULD state which rule was broken and SHOULD give the position as a
+   1-based line and column.
+3. A loader MUST NOT return partial data for a rejected document.
+
+---
+
+## 12. Dumping
+
+### 12.1 Accepted input
+
+A dumper accepts these kinds of host-language value:
+
+| Kind      | Written as        | Cast? |
+|-----------|-------------------|-------|
+| string    | scalar            | no    |
+| integer   | scalar (§12.2)    | yes   |
+| float     | scalar (§12.2)    | yes   |
+| boolean   | scalar (§12.2)    | yes   |
+| null      | scalar `""`       | yes   |
+| mapping   | mapping           | no    |
+| sequence (including fixed-length tuples) | sequence | no |
+
+1. A dumper MUST refuse every other kind of value (decimal and arbitrary-precision
+   numbers other than integers, dates and times, byte strings, sets, custom objects,
+   ...) with an error. It MUST NOT convert them to strings implicitly.
+2. Mapping keys MUST be strings. Whether keys of the other scalar kinds are cast or
+   refused is **open** (**[Q3]**).
+3. Whether subclasses or wrappers of accepted kinds are accepted is left to each
+   implementation, and MUST be documented by it.
+4. Where a language's boolean type is also an integer type, a dumper MUST treat a
+   boolean as a boolean.
+5. Input containing a reference cycle MUST be refused with an error.
+
+### 12.2 Casting rules
+
+| Input     | String written                                                        |
+|-----------|-----------------------------------------------------------------------|
+| integer   | Decimal digits, with a leading `-` if negative; no `+`, no leading zeros, no separators. |
+| boolean   | `true` or `false`                                                     |
+| null      | the empty string                                                      |
+| float     | A decimal representation that converts back to the same value. NaN is `nan`, infinities are `inf` and `-inf`. The exact format is **open** (**[Q4]**). |
+
+Notes:
+
+- `nan`, `inf` and `-inf` are not core-schema floats (those are `.nan`, `.inf`,
+  `-.inf`), so they load back without being reported as casts, and a generic YAML
+  parser reads them as strings.
+- After dumping, the data no longer records the original type. Loading the output
+  gives the strings, not the original values.
+
+### 12.3 Reporting casts on dump
+
+A dumper MUST report casts as in §11.3, except that the detail record contains:
+
+- the path of the value from the root (the mapping keys and sequence indexes that
+  lead to it), in a form that identifies it unambiguously;
+- the original value;
+- its original type.
+
+### 12.4 Output requirements
+
+1. Output MUST be a JAML document (and therefore valid YAML 1.2.2).
+2. Loading the output with a conforming loader MUST give the input data, with the
+   casts of §12.2 applied and mapping order aside (§3.3).
+3. Output MUST be UTF-8 without a byte order mark, with LF line breaks (§4).
+4. A dumper MUST choose a scalar style that loads back as the exact string: for
+   example, it MUST quote strings that are empty, have leading or trailing
+   whitespace, start with an indicator, contain `: ` or ` #`, contain line breaks
+   (unless written as a block scalar), or would be read as a document marker.
+5. A dumper MUST escape, in double quotes, any character not allowed raw by §4.2.
+6. Whether a dumper must also quote strings that the core schema would resolve to
+   a non-string type (`"42"`, `"true"`, `""`), so that generic YAML processors read
+   them as strings, is **open** (**[Q2]**).
+7. Comments are not part of the data and are not written unless an implementation
+   offers a way to keep them (implementation-defined).
+
+---
+
+## 13. Conformance
+
+### 13.1 Conforming documents
+
+A document conforms to this specification if it is a valid YAML 1.2.2 stream that
+satisfies every rule in §3–§10. The grammar in Appendix A summarizes the syntax
+rules.
+
+### 13.2 Conforming loaders
+
+A conforming loader accepts every conforming document, produces the data §11.1
+describes, reports casts as §11.3 describes, and rejects every non-conforming
+document as §11.4 describes.
+
+### 13.3 Conforming dumpers
+
+A conforming dumper accepts and refuses input as §12.1 describes, casts as §12.2
+describes, reports casts as §12.3 describes, and only produces output that meets
+§12.4.
+
+### 13.4 Limits
+
+A processor MAY limit document size, nesting depth, key count and scalar length.
+It MUST document its limits and MUST report exceeding one as an error, never by
+truncating or dropping data.
+
+---
+
+## Appendix A. Grammar
+
+**Status: informative draft.** This grammar summarizes the syntax rules of §4–§9.
+If it disagrees with the prose, the prose wins and the grammar has a bug. Every
+production here matches a subset of the corresponding YAML 1.2.2 production, and a
+JAML document MUST parse to the same structure under both. Scalar content
+(folding, chomping, escapes) is computed as YAML specifies.
+
+Notation: W3C EBNF. `A - B` matches `A` but not `B`. `n` is the indentation of the
+enclosing block node (−1 at the root). `s-indent(n)` is exactly `n` spaces;
+`s-indent(<n)` and `s-indent(>n)` are fewer or more spaces. Comments in `/* */`
+state constraints the EBNF cannot express.
+
+### A.1 Characters
+
+```ebnf
+c-printable     ::= #x9 | #xA | #xD | [#x20-#x7E] | #x85
+                  | [#xA0-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF]
+c-bom           ::= #xFEFF
+b-break         ::= #xD #xA | #xA
+nb-char         ::= c-printable - #xA - #xD - c-bom
+s-white         ::= #x20 | #x9
+ns-char         ::= nb-char - s-white
+ns-hex          ::= [0-9a-fA-F]
+c-indicator     ::= "-" | "?" | ":" | "," | "[" | "]" | "{" | "}" | "#"
+                  | "&" | "*" | "!" | "|" | ">" | "'" | '"' | "%" | "@" | "`"
+c-flow-ind      ::= "," | "[" | "]" | "{" | "}"
+```
+
+### A.2 Lines and comments
+
+```ebnf
+c-comment       ::= "#" nb-char*
+b-end           ::= b-break | EOF            /* EOF only at the end of the stream */
+s-b-comment     ::= ( s-white+ c-comment? )? b-end   /* ends a line that has content */
+l-comment       ::= s-white* c-comment? b-break      /* blank or comment-only line */
+```
+
+### A.3 Stream
+
+```ebnf
+l-stream        ::= c-bom? l-comment*
+                    ( "---" s-b-comment l-comment* )?
+                    ( root-node l-comment* )?         /* absent root: see [Q1] */
+                    ( "..." s-b-comment l-comment* )?
+root-node       ::= block-mapping(-1) | block-sequence(-1)
+                  | s-indent(m) flow-node(-1) s-b-comment     /* any m >= 0 */
+                  | s-indent(m) block-scalar(-1)
+/* "---" and "..." are at column 1. A line starting with "---" or "..." followed by
+   whitespace or b-end is never content. */
+```
+
+### A.4 Block collections
+
+```ebnf
+block-mapping(n)  ::= /* for one m > n, the same for every entry: */
+                      ( s-indent(m) map-entry(m) l-comment* )+
+map-entry(m)      ::= implicit-key s-white* ":" block-value(m, map)
+
+block-sequence(n) ::= /* for one m > n, the same for every entry: */
+                      ( s-indent(m) "-" seq-value(m) l-comment* )+
+seq-value(m)      ::= s-indent(k) compact-collection(m+1+k)    /* k >= 1 */
+                    | block-value(m, seq)
+
+compact-collection(i) ::= map-entry(i) l-comment* ( s-indent(i) map-entry(i) l-comment* )*
+                        | "-" seq-value(i) l-comment* ( s-indent(i) "-" seq-value(i) l-comment* )*
+
+block-value(m, c) ::= s-white+ flow-node(m) s-b-comment        /* same line */
+                    | s-white+ block-scalar(m)                  /* same line */
+                    | s-b-comment l-comment* next-line-value(m, c)
+                    | s-b-comment                              /* empty scalar */
+
+next-line-value(m, map) ::= block-mapping(m) | block-sequence(m - 1)   /* compact: seq at key's indentation */
+                          | s-indent(>m) flow-node(m) s-b-comment
+next-line-value(m, seq) ::= block-mapping(m) | block-sequence(m)
+                          | s-indent(>m) flow-node(m) s-b-comment
+```
+
+### A.5 Flow collections
+
+```ebnf
+flow-node(n)     ::= flow-sequence(n) | flow-mapping(n)
+                   | double-quoted | single-quoted | plain(flow-or-block)
+                   /* plain(block) outside any flow collection, plain(flow) inside one */
+flow-sequence(n) ::= "[" sep(n)* ( flow-node(n) sep(n)* ( "," sep(n)* flow-node(n) sep(n)* )* )? "]"
+flow-mapping(n)  ::= "{" sep(n)* ( flow-pair(n) sep(n)* ( "," sep(n)* flow-pair(n) sep(n)* )* )? "}"
+flow-pair(n)     ::= ( double-quoted | single-quoted ) s-white* ":" sep(n)* flow-node(n)
+                   | plain(flow) s-white* ":" sep(n)+ flow-node(n)
+                   /* the key, its ":" and the 1024-character limit: see §9.5 */
+sep(n)           ::= s-white
+                   | ( s-white+ c-comment )? b-break l-comment* s-indent(n+1) s-white*
+                   /* at the root, n+1 = 0; a comment at the start of a line is l-comment */
+```
+
+### A.6 Scalars
+
+```ebnf
+implicit-key     ::= plain(block-key) | single-quoted | double-quoted
+
+plain(c)         ::= plain-first(c) ( s-white* plain-char(c) )*
+plain-first(c)   ::= ( ns-char - c-indicator )
+                   | ( "?" | ":" | "-" ) /* followed by a plain-safe(c) */
+plain-safe(c)    ::= ns-char                     /* c = block, block-key */
+                   | ns-char - c-flow-ind        /* c = flow */
+plain-char(c)    ::= ( plain-safe(c) - ":" - "#" )
+                   | "#"  /* preceded by an ns-char */
+                   | ":"  /* followed by a plain-safe(c) */
+
+single-quoted    ::= "'" ( ( nb-char - "'" ) | "''" )* "'"
+double-quoted    ::= '"' ( ( nb-char - '"' - "\" ) | escape )* '"'
+escape           ::= "\" ( "0" | "a" | "b" | "t" | #x9 | "n" | "v" | "f" | "r"
+                         | "e" | #x20 | '"' | "/" | "\" | "N" | "_" | "L" | "P"
+                         | "x" ns-hex{2} | "u" ns-hex{4} | "U" ns-hex{8} )
+
+block-scalar(n)  ::= ( "|" | ">" ) block-header s-b-comment block-content(n)
+block-header     ::= ( [1-9] [+-]? | [+-] [1-9]? )?
+block-content(n) ::= /* lines indented more than n, as YAML §8.1 l-literal-content
+                        and l-folded-content */
+```
+
+---
+
+## Appendix B. Open questions
+
+These are not yet decided. Until they are, processors SHOULD follow the
+provisional answer where one is given, and MUST document what they do. They are
+tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
+
+| ID   | Question | Provisional answer |
+|------|----------|--------------------|
+| Q1   | What does a document with no node (empty, or only comments and markers) load as: an error, `""`, or "no document" (e.g. `None`)? | None. |
+| Q2   | Must a dumper quote strings that the core schema would type (`"42"`, `"true"`, `""`, `"~"`) so that generic YAML processors also read them as strings? | None. |
+| Q3   | On dump, are mapping keys of integer, float, boolean or null type cast to strings (and reported), or refused? If cast, a collision such as `{1: a, "1": b}` is an error. | None. |
+| Q4   | Exact, language-neutral format for dumped floats (e.g. `1e+100` vs `1e100`, `100.0` vs `100`). pyJAML uses Python's `repr()`. | Shortest round-trip representation. |
+| Q5   | `\u` escapes in U+D800–U+DFFF: combine a valid high/low pair into one code point (as JSON does), or reject? Lone surrogates? YAML 1.2.2 does not say. | Combine valid pairs; reject lone surrogates. |
+| Q6   | File extension and media type: `.yaml`/`.yml` (valid YAML) or a dedicated one? Depends on the final name. | Use `.yaml`. |
+| Q7   | Should `%YAML 1.2` be permitted, to tell YAML 1.1 processors which version applies? | Not permitted. |
+| Q8   | Are plain keys that the core schema types (`200:`, `true:`, `null:`) permitted and cast, or refused? | Permitted and cast. |

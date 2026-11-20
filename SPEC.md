@@ -109,7 +109,8 @@ exceptions are JSON texts that:
 
 ### 3.1 Nodes
 
-A JAML document represents exactly one node (subject to **[Q1]**). A node is one of:
+A JAML document represents exactly one node. A document with no node is an
+error (§6.5). A node is one of:
 
 - **Mapping**: a collection of key/value pairs. Each key is a string; each value is a
   node.
@@ -232,8 +233,10 @@ all of its block content is then indented relative to that line.
 
 ### 6.5 Empty documents
 
-A document that contains no node (only blank lines, comments and markers) is valid
-YAML. Its meaning in JAML is **open** (**[Q1]**).
+A document that contains no node (nothing at all, or only blank lines, comments, a
+byte order mark and markers) is valid YAML but is **not** a JAML document. Loaders
+MUST reject it (§11.4). A document whose root is an empty string is written with a
+quoted scalar, e.g. `""`.
 
 ---
 
@@ -313,7 +316,8 @@ empty:               # loads as "" (a cast, §11.2)
 ```
 
 1. A flow sequence is `[`, zero or more nodes separated by `,`, then `]`.
-2. A trailing `,` before `]` is not permitted.
+2. A single `,` MAY follow the last entry (`[a, b,]`), as YAML allows. An empty
+   sequence with a comma (`[,]`) and repeated commas (`[a,,]`) are not permitted.
 3. Each entry MUST be a flow node. Single-pair entries (`[a: b]`, §Y7.4.1) and
    empty entries are not permitted.
 
@@ -325,7 +329,8 @@ empty:               # loads as "" (a cast, §11.2)
 ```
 
 1. A flow mapping is `{`, zero or more key/value pairs separated by `,`, then `}`.
-2. A trailing `,` before `}` is not permitted.
+2. A single `,` MAY follow the last pair (`{a: 1,}`), as YAML allows. `{,}` and
+   repeated commas are not permitted.
 3. Each pair is a key, optional whitespace, `:` and a value. Keys follow §9.5. The
    key and its `:` MUST be on the same line.
 4. After a quoted key, the value MAY directly follow the `:` (`{"a":1}`), as in
@@ -459,6 +464,7 @@ A document that uses any of these is not a JAML document. Loaders MUST reject it
 | Tabs in indentation (already invalid YAML)  | §Y6.1       | §4.4      |
 | Directives (`%YAML`, `%TAG`, reserved)      | §Y6.8       | §6.3      |
 | Multiple documents; repeated `---` / `...`  | §Y9.2       | §6.1, §6.2|
+| Empty documents (no node)                   | §Y9.1       | §6.5      |
 | Content on the `---` line                   | §Y9.1.3     | §6.2      |
 | Node tags (`!foo`, `!!str`, `!<...>`)       | §Y6.9.1     | §3.1      |
 | Anchors (`&a`) and aliases (`*a`)           | §Y6.9.2, §Y7.1 | §3.1   |
@@ -468,7 +474,7 @@ A document that uses any of these is not a JAML document. Loaders MUST reject it
 | Multi-line plain, single- or double-quoted scalars | §Y7.3 | §9.1–§9.3 |
 | Flow single-pair entries (`[a: b]`)         | §Y7.4.1     | §8.1      |
 | Flow entries without a value (`{a}`, `{a: }`) | §Y7.4    | §8.2      |
-| Trailing `,` in flow collections            | §Y7.4       | §8.1, §8.2|
+| Repeated `,` or a `,` alone in flow collections (already invalid YAML) | §Y7.4 | §8.1, §8.2 |
 | Block collections or block scalars inside flow (already invalid YAML) | §Y7 | §8.3 |
 
 Notes:
@@ -608,7 +614,9 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
 6. Whether a dumper must also quote strings that the core schema would resolve to
    a non-string type (`"42"`, `"true"`, `""`), so that generic YAML processors read
    them as strings, is **open** (**[Q2]**).
-7. Comments are not part of the data and are not written unless an implementation
+7. A dumper SHOULD NOT write a trailing `,` in flow collections, so that output in
+   flow style stays readable as JSON where the content allows.
+8. Comments are not part of the data and are not written unless an implementation
    offers a way to keep them (implementation-defined).
 
 ---
@@ -684,7 +692,7 @@ l-comment       ::= s-white* c-comment? b-break      /* blank or comment-only li
 ```ebnf
 l-stream        ::= c-bom? l-comment*
                     ( "---" s-b-comment l-comment* )?
-                    ( root-node l-comment* )?         /* absent root: see [Q1] */
+                    root-node l-comment*              /* required: §6.5 */
                     ( "..." s-b-comment l-comment* )?
 root-node       ::= block-mapping(-1) | block-sequence(-1)
                   | s-indent(m) flow-node(-1) s-b-comment     /* any m >= 0 */
@@ -725,8 +733,10 @@ next-line-value(m, seq) ::= block-mapping(m) | block-sequence(m)
 flow-node(n)     ::= flow-sequence(n) | flow-mapping(n)
                    | double-quoted | single-quoted | plain(flow-or-block)
                    /* plain(block) outside any flow collection, plain(flow) inside one */
-flow-sequence(n) ::= "[" sep(n)* ( flow-node(n) sep(n)* ( "," sep(n)* flow-node(n) sep(n)* )* )? "]"
-flow-mapping(n)  ::= "{" sep(n)* ( flow-pair(n) sep(n)* ( "," sep(n)* flow-pair(n) sep(n)* )* )? "}"
+flow-sequence(n) ::= "[" sep(n)* ( flow-node(n) sep(n)* ( "," sep(n)* flow-node(n) sep(n)* )*
+                       ( "," sep(n)* )? )? "]"                /* optional trailing "," */
+flow-mapping(n)  ::= "{" sep(n)* ( flow-pair(n) sep(n)* ( "," sep(n)* flow-pair(n) sep(n)* )*
+                       ( "," sep(n)* )? )? "}"
 flow-pair(n)     ::= ( double-quoted | single-quoted ) s-white* ":" sep(n)* flow-node(n)
                    | plain(flow) s-white* ":" sep(n)+ flow-node(n)
                    /* the key, its ":" and the 1024-character limit: see §9.5 */
@@ -771,7 +781,6 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 
 | ID   | Question | Provisional answer |
 |------|----------|--------------------|
-| Q1   | What does a document with no node (empty, or only comments and markers) load as: an error, `""`, or "no document" (e.g. `None`)? | None. |
 | Q2   | Must a dumper quote strings that the core schema would type (`"42"`, `"true"`, `""`, `"~"`) so that generic YAML processors also read them as strings? | None. |
 | Q3   | On dump, are mapping keys of integer, float, boolean or null type cast to strings (and reported), or refused? If cast, a collision such as `{1: a, "1": b}` is an error. | None. |
 | Q4   | Exact, language-neutral format for dumped floats (e.g. `1e+100` vs `1e100`, `100.0` vs `100`). pyJAML uses Python's `repr()`. | Shortest round-trip representation. |
@@ -779,3 +788,7 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 | Q6   | File extension and media type: `.yaml`/`.yml` (valid YAML) or a dedicated one? Depends on the final name. | Use `.yaml`. |
 | Q7   | Should `%YAML 1.2` be permitted, to tell YAML 1.1 processors which version applies? | Not permitted. |
 | Q8   | Are plain keys that the core schema types (`200:`, `true:`, `null:`) permitted and cast, or refused? | Permitted and cast. |
+
+Decided questions (IDs are not reused):
+
+- **Q1** Empty documents: an error (§6.5). Decided in 0.1.

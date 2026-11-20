@@ -92,8 +92,15 @@ Block style is why people choose YAML. Flow style stays because:
 - with flow style and double-quoted strings, almost any JSON text is a JAML
   document (§2.3), so JSON files can be read unchanged.
 
-Flow style is restricted to the JSON-like core: no single-pair entries, no entries
-without values, no trailing commas.
+Flow style is restricted to the JSON-like core: no single-pair entries and no
+entries without values.
+
+### Trailing commas are allowed in flow style (§8.1, §8.2)
+
+YAML 1.2 allows one `,` after the last entry, and it makes hand-edited lists easier
+to reorder and diff. Allowing it costs a JSON-only reader nothing when reading
+JSON, since JSON never has one. Dumpers should not write it, so their flow-style
+output stays JSON-like.
 
 ### Empty values are allowed in block style but not in flow style (§7.2, §8.2)
 
@@ -118,6 +125,16 @@ as casts (open question Q8).
 
 Duplicate keys are already invalid in YAML. In JAML, `1` and `"1"` are the same
 key, because both are the string `"1"`.
+
+### Empty documents are errors (§6.5)
+
+A document with no node is valid YAML and loads as null in most YAML libraries.
+JAML has no null, and the alternatives were worse: loading `""` would invent a
+value the file doesn't contain, and returning "no document" (e.g. `None`) would
+break the rule that every load returns strings, mappings and sequences. An empty
+or comment-only file is far more often a mistake (a truncated write, the wrong
+path) than an intended empty string, so it is rejected. A document that really is
+an empty string is written `""`. (Decided for 0.1; was open question Q1.)
 
 ### One document, optional markers, no directives (§6)
 

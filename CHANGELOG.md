@@ -12,3 +12,9 @@ All notable changes to the JAML specification. Versions are `MAJOR.MINOR`; see
   dumping, conformance, informative grammar, open questions Q1–Q8.
 - DESIGN.md with goals, non-goals and rationale.
 - README.md.
+
+### Changed
+
+- Flow collections allow a single trailing `,` (§8.1, §8.2); dumpers should not
+  write one (§12.4).
+- A document with no node is an error (§6.5). Decides open question Q1.

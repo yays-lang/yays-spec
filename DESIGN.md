@@ -213,9 +213,20 @@ and one that is the empty string `""`. (Decided for 0.1; was open question Q1.)
 ### One document, optional markers, no directives (§6)
 
 Multiple documents don't fit the JSON data model. A single leading `---` is very
-common (Kubernetes, Ansible) and harmless, so it is allowed. Directives are
-dropped; whether `%YAML 1.2` should be allowed to steer YAML 1.1 parsers is open
-(Q7).
+common (Kubernetes, Ansible) and harmless, so it is allowed. Directives are not
+allowed at all. `%YAML 1.2` was considered, to tell YAML 1.1 parsers which version
+applies, but it doesn't change how they type scalars in practice, older parsers
+handle it inconsistently, and allowing one directive would invite the rest. JAML
+documents are YAML 1.2 by definition. (Decided for 0.1; was open question Q7.)
+
+### `.jaml` file extension (§14.1)
+
+A dedicated extension tells people and tools that a file follows JAML's rules
+(strings-only scalars, no anchors or tags), not general YAML. Because every JAML
+document is valid YAML, `.yaml` remains allowed where a tool insists on it. Using
+the name in the extension is a deliberate exception to keeping "JAML" out of
+hard-to-rename places; if the name changes, the extension follows it. The media
+type is still open (Q6).
 
 ### UTF-8 only, LF or CRLF only (§4)
 

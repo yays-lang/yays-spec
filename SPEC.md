@@ -19,7 +19,8 @@ comments. This document defines:
 - which YAML 1.2 syntax a JAML document may use (§4–§10),
 - how a JAML document is turned into data (loading, §11),
 - how data is turned into a JAML document (dumping, §12),
-- what conforming documents, loaders and dumpers must do (§13).
+- what conforming documents, loaders and dumpers must do (§13),
+- file naming (§14).
 
 ### 1.2 Notational conventions
 
@@ -226,8 +227,8 @@ A JAML stream contains at most one document. Multiple documents are not permitte
 
 ### 6.3 Directives
 
-Directives (`%YAML`, `%TAG` and reserved directives, §Y6.8) are not permitted
-(**[Q7]**). A `%` at column 1 before the document start is an error.
+Directives (`%YAML`, `%TAG` and reserved directives, §Y6.8) are not permitted,
+including `%YAML 1.2`. A `%` at column 1 before the document start is an error.
 
 ### 6.4 Root node
 
@@ -765,6 +766,21 @@ truncating or dropping data.
 
 ---
 
+## 14. Files
+
+### 14.1 File name extension
+
+A file that contains a JAML document SHOULD use the extension `.jaml`. Because a
+JAML document is also a YAML document, it MAY be stored with a YAML extension
+(`.yaml`, `.yml`) where a tool requires one. Loaders MUST NOT change their
+behavior based on a file's name.
+
+### 14.2 Media type
+
+The media type is **open** (**[Q6]**).
+
+---
+
 ## Appendix A. Grammar
 
 **Status: informative draft.** This grammar summarizes the syntax rules of §4–§9.
@@ -897,8 +913,7 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 
 | ID   | Question | Provisional answer |
 |------|----------|--------------------|
-| Q6   | File extension and media type: `.yaml`/`.yml` (valid YAML) or a dedicated one? Depends on the final name. | Use `.yaml`. |
-| Q7   | Should `%YAML 1.2` be permitted, to tell YAML 1.1 processors which version applies? | Not permitted. |
+| Q6   | Media type: register a dedicated one, or use YAML's `application/yaml` (RFC 9512)? (The file extension is decided: §14.1.) | None. |
 
 Decided questions (IDs are not reused):
 
@@ -914,3 +929,5 @@ Decided questions (IDs are not reused):
 - **Q5** Surrogate escapes: loaders combine valid `\u` pairs, report each one and
   offer an option to reject them; lone surrogates are errors; dumpers never write
   surrogate escapes (§9.3 rule 4, §11.5, §12.4 rule 9). Decided in 0.1.
+- **Q7** Directives: none are permitted, including `%YAML 1.2` (§6.3). Decided in
+  0.1.

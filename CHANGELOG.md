@@ -33,6 +33,9 @@ All notable changes to the JAML specification. Versions are `MAJOR.MINOR`; see
 - The text format for dumped floats is implementation-defined, with at least
   IEEE 754 binary16 precision (without binary16's range limits); dumpers should
   round-trip the host float type exactly (§12.2.1). Decides open question Q4.
+- Directives, including `%YAML 1.2`, are not permitted (§6.3). Decides open
+  question Q7.
+- Files use the `.jaml` extension (§14.1). The media type remains open (Q6).
 - `\u` surrogate pairs in double-quoted scalars are combined into one code point
   and reported (warning once per load, detail record per pair), with an option to
   reject them; lone surrogates are errors; dumpers never write surrogate escapes

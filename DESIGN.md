@@ -84,6 +84,33 @@ types, because a silent `str()` would hide mistakes.
 Null dumps as `""` rather than `null` because JAML has no null: the empty string
 is the closest string, and it is what an empty value (`key:`) loads as.
 
+### Two output modes: jaml and json (§12.4–§12.6)
+
+Most output is for people, so the default **jaml** mode writes block style with
+plain scalars. Some output is for programs that only read JSON, so the **json**
+mode writes a JSON text that is also a JAML document. Both modes follow the same
+casting rules, so the same data dumped either way loads back to the same strings.
+
+In json mode every scalar is a JSON string: `8080` is written `"8080"`, never as a
+JSON number. JAML has no numbers, and writing some values unquoted would make json
+output load differently from jaml output. Characters above U+FFFF are written raw
+because surrogate-pair escapes are an open question in YAML (Q5).
+
+### Quoting typed-looking strings is opt-in (§12.5 rule 3)
+
+A string such as `"8080"` or `"true"` can be written plain (`port: 8080`) or quoted
+(`port: "8080"`). JAML loads both as the same string. The difference only matters
+to generic YAML processors, which type the plain form.
+
+Plain is the default because it is what people write by hand, and because the
+values usually came from casts anyway (an integer port dumped as `8080` reads
+naturally). Callers whose output is also read by other YAML tools can turn
+quoting on, so those tools see strings too. JAML loaders report the plain forms as
+casts, so nothing changes type silently. The empty string is always quoted,
+because an empty plain value at the root would be an empty document, and
+elsewhere would be reported as a cast from null. (Decided for 0.1; was open
+question Q2.)
+
 ### Block style and flow style both stay (§7, §8)
 
 Block style is why people choose YAML. Flow style stays because:

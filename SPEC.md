@@ -600,7 +600,7 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
 - the original value;
 - its original type.
 
-### 12.4 Output requirements
+### 12.4 Output requirements (all modes)
 
 1. Output MUST be a JAML document (and therefore valid YAML 1.2.2).
 2. Loading the output with a conforming loader MUST give the input data, with the
@@ -611,13 +611,53 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    whitespace, start with an indicator, contain `: ` or ` #`, contain line breaks
    (unless written as a block scalar), or would be read as a document marker.
 5. A dumper MUST escape, in double quotes, any character not allowed raw by §4.2.
-6. Whether a dumper must also quote strings that the core schema would resolve to
-   a non-string type (`"42"`, `"true"`, `""`), so that generic YAML processors read
-   them as strings, is **open** (**[Q2]**).
-7. A dumper SHOULD NOT write a trailing `,` in flow collections, so that output in
-   flow style stays readable as JSON where the content allows.
+6. A dumper MUST refuse, with an error, a mapping key whose written form would
+   exceed the 1024-character key limit (§9.5), since JAML has no other way to write
+   it.
+7. A dumper MUST support two output modes, **jaml** (§12.5) and **json** (§12.6),
+   selected by the caller. The default is jaml.
 8. Comments are not part of the data and are not written unless an implementation
    offers a way to keep them (implementation-defined).
+
+### 12.5 The jaml output mode
+
+The jaml mode writes conventional, hand-editable JAML.
+
+1. Non-empty mappings and sequences SHOULD be written in block style unless the
+   caller asks for flow style. Empty ones MUST be written as `{}` and `[]`.
+2. Scalars SHOULD be written plain where §12.4 rule 4 allows it, and quoted or as
+   block scalars otherwise.
+3. **Quoting typed-looking strings.** A dumper MUST offer an option, **off by
+   default**, that quotes every string the core schema would resolve to a
+   non-string type if it were written plain (the patterns of §11.2, e.g. `42`,
+   `3.14`, `true`, `null`, `~`).
+   - Off: such strings are written plain (`port: 8080`). JAML loaders read them back
+     as the same strings and report them as casts (§11.2). Generic YAML processors
+     read them as typed values.
+   - On: they are quoted (`port: "8080"`). Every YAML 1.2 processor then reads them
+     as strings, and JAML loaders do not report them as casts.
+   - The empty string is always quoted (§12.4 rule 4), whatever this option says.
+4. A dumper SHOULD NOT write a trailing `,` in flow collections.
+
+### 12.6 The json mode
+
+The json mode writes a document that is both a JAML document and a JSON text
+[RFC 8259], for consumers that only read JSON.
+
+1. Output MUST be a JSON text as defined by RFC 8259, and MUST satisfy §12.4.
+2. Every mapping is written as a JSON object and every sequence as a JSON array.
+3. Every scalar, including every key, is written as a JSON string (double-quoted).
+   Casts still apply (§12.2): an integer `8080` is written `"8080"`, a boolean
+   `"true"`, null `""`. JSON numbers, `true`, `false` and `null` are never written.
+4. Only escapes that JSON and YAML share are used: `\"`, `\\`, `\/`, `\b`, `\f`,
+   `\n`, `\r`, `\t` and `\uHHHH`. Characters U+0000–U+001F, U+007F–U+0084,
+   U+0086–U+009F, U+FFFE and U+FFFF MUST be escaped with `\uHHHH` (or the short
+   form where one exists). Other BMP characters MAY be escaped with `\uHHHH`.
+5. Characters above U+FFFF MUST be written as raw UTF-8, never as surrogate-pair
+   escapes (whose handling in YAML is open, **[Q5]**).
+6. No trailing commas, comments, document markers or block scalars are written.
+7. Whitespace between tokens (compact or indented layout) is implementation-defined
+   and MAY be chosen by the caller. Indentation MUST use spaces.
 
 ---
 
@@ -639,7 +679,7 @@ document as §11.4 describes.
 
 A conforming dumper accepts and refuses input as §12.1 describes, casts as §12.2
 describes, reports casts as §12.3 describes, and only produces output that meets
-§12.4.
+§12.4–§12.6.
 
 ### 13.4 Limits
 
@@ -781,7 +821,6 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 
 | ID   | Question | Provisional answer |
 |------|----------|--------------------|
-| Q2   | Must a dumper quote strings that the core schema would type (`"42"`, `"true"`, `""`, `"~"`) so that generic YAML processors also read them as strings? | None. |
 | Q3   | On dump, are mapping keys of integer, float, boolean or null type cast to strings (and reported), or refused? If cast, a collision such as `{1: a, "1": b}` is an error. | None. |
 | Q4   | Exact, language-neutral format for dumped floats (e.g. `1e+100` vs `1e100`, `100.0` vs `100`). pyJAML uses Python's `repr()`. | Shortest round-trip representation. |
 | Q5   | `\u` escapes in U+D800–U+DFFF: combine a valid high/low pair into one code point (as JSON does), or reject? Lone surrogates? YAML 1.2.2 does not say. | Combine valid pairs; reject lone surrogates. |
@@ -792,3 +831,5 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 Decided questions (IDs are not reused):
 
 - **Q1** Empty documents: an error (§6.5). Decided in 0.1.
+- **Q2** Quoting typed-looking strings on dump: a jaml-mode option, off by default;
+  always quoted in json mode (§12.5 rule 3, §12.6). Decided in 0.1.

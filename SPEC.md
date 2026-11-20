@@ -451,8 +451,8 @@ folded: >-
 3. A quoted key MAY be empty (`"": value`). A plain key cannot be empty.
 4. Keys are always strings, never null. A plain key that the core schema would
    resolve to a non-string type (`200:`, `true:`, `null:`, `~:`) is loaded as a
-   string (`"200"`, `"true"`, `"null"`, `"~"`) and reported as a cast
-   (provisional, **[Q8]**).
+   string (`"200"`, `"true"`, `"null"`, `"~"`) and reported as a cast (§11.2).
+   Such keys are permitted.
 
 ---
 
@@ -846,7 +846,6 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 | Q5   | `\u` escapes in U+D800–U+DFFF: combine a valid high/low pair into one code point (as JSON does), or reject? Lone surrogates? YAML 1.2.2 does not say. | Combine valid pairs; reject lone surrogates. |
 | Q6   | File extension and media type: `.yaml`/`.yml` (valid YAML) or a dedicated one? Depends on the final name. | Use `.yaml`. |
 | Q7   | Should `%YAML 1.2` be permitted, to tell YAML 1.1 processors which version applies? | Not permitted. |
-| Q8   | Are plain keys that the core schema types (`200:`, `true:`, `null:`) permitted and cast, or refused? Since dumpers cast non-string keys (§12.1 rule 3) and write typed-looking strings plain by default (§12.5 rule 4), refusing them would require dumpers to always quote such keys. | Permitted and cast. |
 
 Decided questions (IDs are not reused):
 
@@ -855,3 +854,5 @@ Decided questions (IDs are not reused):
   always quoted in json mode (§12.5 rule 4, §12.6). Decided in 0.1.
 - **Q3** Non-string keys on dump: cast like values; collisions after casting are
   errors (§12.1 rules 2–4). Decided in 0.1.
+- **Q8** Plain keys the core schema would type (`200:`, `true:`, `null:`):
+  permitted, loaded as strings and reported as casts (§9.5 rule 4). Decided in 0.1.

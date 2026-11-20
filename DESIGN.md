@@ -111,8 +111,8 @@ refused, since no JSON key can hold them.
 Casting can make two distinct keys equal (`1` and `"1"`). Dropping one would lose
 data silently, so a collision is an error. (Decided for 0.1; was open question Q3.)
 
-Loading such output back depends on plain keys like `8080:` being allowed, which
-is open question Q8 (provisionally allowed and reported as casts).
+Loading such output back relies on plain keys like `8080:` being allowed, which
+they are (see "Keys are single-line scalars").
 
 ### Two output modes: jaml and json (§12.4–§12.6)
 
@@ -177,8 +177,10 @@ double-quoted string. This also matches JSON, whose strings are single-line.
 
 JSON keys are strings, so collection keys, explicit keys (`?`) and empty keys go.
 Plain keys that look like numbers or booleans (`200:`, `true:`) are common in
-real files, such as HTTP status maps. They are provisionally allowed and reported
-as casts (open question Q8).
+real files, such as HTTP status maps, and the jaml dumper writes cast keys plain
+by default. So they are allowed, loaded as strings and reported as casts, exactly
+like typed-looking values. Refusing them would break those files and force
+dumpers to always quote such keys. (Decided for 0.1; was open question Q8.)
 
 Duplicate keys are already invalid in YAML. In JAML, `1` and `"1"` are the same
 key, because both are the string `"1"`.

@@ -28,4 +28,6 @@ All notable changes to the JAML specification. Versions are `MAJOR.MINOR`; see
   as null (e.g. Python `None`), distinct from `""`, and are no longer casts. Null
   values dump as `null` in both modes; null keys are refused. Strings that
   would load as null are always quoted on dump (§2.2, §3.1, §11, §12).
+- Plain keys the core schema would type (`200:`, `true:`, `null:`) are permitted,
+  loaded as strings and reported as casts (§9.5). Decides open question Q8.
 - Dumpers refuse keys too long to write as JAML keys (§12.4 rule 6).

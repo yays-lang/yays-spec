@@ -605,10 +605,12 @@ A loader MUST make casts observable, in two ways:
 1. **Summary.** Once per load operation, if at least one cast occurred, the loader
    MUST issue a single warning through the host language's warning mechanism. It
    MUST be possible for the caller to filter the warning or turn it into an error.
+   (What conforms in a host language with no warning mechanism is open, [Q13].)
 2. **Detail.** For every cast, the loader MUST emit a diagnostic record (e.g. a log
    record at an informational level) containing:
    - the position of the scalar: 1-based line and column, columns counted in
-     Unicode code points;
+     Unicode code points (whether a leading byte order mark counts is open,
+     [Q12]);
    - the original scalar text;
    - the core type it would have had (bool, int or float; or null, for a key).
 
@@ -990,6 +992,8 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 | Q9   | Keys that are different strings but equal under the core schema (`1:` and `01:`, `true:` and `True:`, `null:` and `~:`) are duplicates to a generic YAML processor (§2.2, §2.4), and PyYAML keeps only the last entry. Accept them as distinct keys and document the difference, reject such documents, or have dumpers quote keys the core schema would type (including null-like keys, §12.4 rule 4)? | Loaders accept them as distinct keys. None for dumpers. |
 | Q10  | Raw U+007F, C1 controls other than U+0085, U+FEFF, U+FFFE and U+FFFF inside quoted scalars: YAML 1.2 allows them there for JSON compatibility (`nb-json`, §Y5.1, §Y5.2), and JSON allows them in strings. PyYAML and libyaml reject all of them except U+FEFF. Keep rejecting them (§4.1, §4.2), or allow them inside quoted scalars? | Rejected. |
 | Q11  | `\U` escapes above U+10FFFF (§9.3 rule 5): an error, or something else? | An error (§11.4). |
+| Q12  | Positions (§11.3, §11.4, §11.5): does a leading byte order mark count towards the columns of line 1? | No: the first character after it is column 1. |
+| Q13  | Host languages with no warning mechanism (Rust, Go, ...): what satisfies the summary warning of §11.3 rule 1 and §11.5 rule 1? | The closest idiom, such as diagnostics returned with the data or a handler supplied by the caller, that the caller can filter or turn into an error. |
 
 Decided questions (IDs are not reused):
 

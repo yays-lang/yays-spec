@@ -28,6 +28,7 @@ JSON's data model, and drops the rest.
    accepted or reinterpreted.
 6. **Easy to implement.** A conforming loader should be a small, auditable piece of
    code in any language, without a general YAML implementation behind it.
+   [IMPLEMENTING.md](IMPLEMENTING.md) describes one way to build it.
 
 ## Non-goals
 

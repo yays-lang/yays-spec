@@ -35,6 +35,7 @@ notes: |
 |------|----------|
 | [SPEC.md](SPEC.md) | The normative specification: syntax subset, data model, loading, dumping, conformance, grammar, open questions. |
 | [DESIGN.md](DESIGN.md) | Goals, non-goals and the reasoning behind each decision. |
+| [IMPLEMENTING.md](IMPLEMENTING.md) | Informative guide for implementers: processing model, shared rules, pitfalls, testing. |
 | [CHANGELOG.md](CHANGELOG.md) | Changes between spec versions. |
 
 ## Status

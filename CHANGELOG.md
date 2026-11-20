@@ -30,6 +30,9 @@ All notable changes to the JAML specification. Versions are `MAJOR.MINOR`; see
   would load as null are always quoted on dump (§2.2, §3.1, §11, §12).
 - Plain keys the core schema would type (`200:`, `true:`, `null:`) are permitted,
   loaded as strings and reported as casts (§9.5). Decides open question Q8.
+- The text format for dumped floats is implementation-defined, with at least
+  IEEE 754 binary16 precision (without binary16's range limits); dumpers should
+  round-trip the host float type exactly (§12.2.1). Decides open question Q4.
 - `\u` surrogate pairs in double-quoted scalars are combined into one code point
   and reported (warning once per load, detail record per pair), with an option to
   reject them; lone surrogates are errors; dumpers never write surrogate escapes

@@ -622,10 +622,11 @@ A dumper accepts these kinds of host-language value:
 |-----------|-----------------------------------------------------------------------|
 | integer   | Decimal digits, with a leading `-` if negative; no `+`, no leading zeros, no separators. |
 | boolean   | `true` or `false`                                                     |
-| float     | A decimal representation that converts back to the same value. NaN is `nan`, infinities are `inf` and `-inf`. The exact format is **open** (**[Q4]**). |
+| float     | An implementation-defined decimal representation (§12.2.1). NaN is `nan`, infinities are `inf` and `-inf`. |
 
 Notes:
 
+- `-0.0` SHOULD keep its sign (`-0.0`).
 - `nan`, `inf` and `-inf` are not core-schema floats (those are `.nan`, `.inf`,
   `-.inf`), so they load back without being reported as casts, and a generic YAML
   parser reads them as strings.
@@ -633,6 +634,28 @@ Notes:
   gives the strings, not the original values.
 - Null values are not cast. They are written as null (§12.5 rule 3, §12.6 rule 3)
   and load back as null.
+
+#### 12.2.1 Float format
+
+The text written for a finite float is **implementation-defined**, within these
+limits:
+
+1. It MUST be a decimal number that the core schema would read as an integer or a
+   float (§11.2), e.g. `3.14`, `100.0`, `1e+100`, `-2.5E-3`. Implementations MUST
+   document their format.
+2. **Minimum precision: IEEE 754 binary16 (f16).** If `x` is the value dumped and
+   `d` the value of the written text, then `|d − x| ≤ 2⁻¹¹ · |x|`: `d` is within
+   half a unit in the last place of an 11-bit significand. (Five significant decimal
+   digits always suffice.) This sets a floor on precision only, not on range:
+   values outside binary16's range MUST keep their magnitude, never overflow to
+   `inf` or underflow to `0`.
+3. A dumper SHOULD write the shortest text that converts back to exactly the same
+   value in the host's float type (e.g. Python's `repr()` for its binary64
+   `float`). A dumper that writes fewer digits than that MUST document it, and
+   SHOULD offer a way to get the exact form.
+
+Consumers can therefore rely on at least binary16 precision from any JAML dumper,
+and on the exact value from dumpers that follow rule 3.
 
 ### 12.3 Reporting casts on dump
 
@@ -874,7 +897,6 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 
 | ID   | Question | Provisional answer |
 |------|----------|--------------------|
-| Q4   | Exact, language-neutral format for dumped floats (e.g. `1e+100` vs `1e100`, `100.0` vs `100`). pyJAML uses Python's `repr()`. | Shortest round-trip representation. |
 | Q6   | File extension and media type: `.yaml`/`.yml` (valid YAML) or a dedicated one? Depends on the final name. | Use `.yaml`. |
 | Q7   | Should `%YAML 1.2` be permitted, to tell YAML 1.1 processors which version applies? | Not permitted. |
 
@@ -887,6 +909,8 @@ Decided questions (IDs are not reused):
   errors (§12.1 rules 2–4). Decided in 0.1.
 - **Q8** Plain keys the core schema would type (`200:`, `true:`, `null:`):
   permitted, loaded as strings and reported as casts (§9.5 rule 4). Decided in 0.1.
+- **Q4** Float format on dump: implementation-defined, with at least binary16
+  precision; SHOULD round-trip the host type exactly (§12.2.1). Decided in 0.1.
 - **Q5** Surrogate escapes: loaders combine valid `\u` pairs, report each one and
   offer an option to reject them; lone surrogates are errors; dumpers never write
   surrogate escapes (§9.3 rule 4, §11.5, §12.4 rule 9). Decided in 0.1.

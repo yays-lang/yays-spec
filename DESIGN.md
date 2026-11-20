@@ -96,9 +96,26 @@ in YAML 1.2, and reporting them would make the definition depend on two versions
 
 The dumper accepts the JSON-shaped types of the host language and converts
 numbers and booleans deterministically: integers as plain decimal, booleans as
-`true`/`false`, floats as a round-trippable decimal. Null is written as `null`.
+`true`/`false`, floats as a decimal (see below). Null is written as `null`.
 Everything else is refused, the same way PyYAML's `safe_dump` refuses unknown
 types, because a silent `str()` would hide mistakes.
+
+### Float text is implementation-defined, with an f16 floor (§12.2.1)
+
+Languages format floats differently (`1e+100` in Python, `1e100` in Rust; `100.0`
+versus `100`), and their float types range from 16 to 64 bits or more. Pinning one
+exact format would force every implementation to reimplement another language's
+float printer, for no gain: JAML loads the text back as a string either way, and
+the caller converts it.
+
+So the format is the implementation's, within limits. The text must be a number
+the core schema recognizes, so any consumer can parse it. It must carry at least
+IEEE 754 binary16 precision, the smallest common float width, so even an
+implementation on a half-precision platform conforms; the floor is on precision
+only, never range, so large and tiny values keep their magnitude. Implementations
+should round-trip their native type exactly (Python's `repr()` does), and must
+document it when they don't. `nan`, `inf` and `-inf` stay fixed so special values
+read the same everywhere. (Decided for 0.1; was open question Q4.)
 
 ### Non-string keys are cast like values (§12.1)
 

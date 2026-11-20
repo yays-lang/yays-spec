@@ -123,8 +123,8 @@ casting rules, so the same data dumped either way loads back to the same strings
 
 In json mode every scalar except null is a JSON string: `8080` is written
 `"8080"`, never as a JSON number, while null is JSON `null`. JAML has no numbers, and writing some values unquoted would make json
-output load differently from jaml output. Characters above U+FFFF are written raw
-because surrogate-pair escapes are an open question in YAML (Q5).
+output load differently from jaml output. Characters above U+FFFF are written raw,
+never as surrogate pairs (see below).
 
 ### Quoting typed-looking strings is opt-in (§12.5 rule 4)
 
@@ -210,11 +210,31 @@ breaks add work to every implementation for files nobody writes.
 Every YAML escape produces a string, so restricting them would add a rule without
 removing any ambiguity. The JSON escapes are all among them.
 
+### Surrogate pairs: accept, report, never write (§9.3, §11.5, §12.4)
+
+JSON writes characters above U+FFFF as `\u` surrogate pairs (`"\ud83d\ude00"`), and
+common JSON writers do so by default (Python's `json.dumps`, for one). YAML 1.2.2
+does not define these escapes, and processors disagree: libyaml rejects them, and
+pure-Python PyYAML produces two lone surrogates, which are not valid text.
+
+Rejecting pairs would make every YAML tool agree, but would exclude many real JSON
+files. JAML instead follows JSON and combines valid pairs into one character. Lone
+surrogates stay errors, so every loaded string is valid Unicode. Because a
+document with pairs is not portable to every YAML tool, loaders report each pair
+the way they report casts, and offer an option to reject them. Dumpers never
+write surrogate escapes, so JAML output never carries the ambiguity onward.
+(Decided for 0.1; was open question Q5.)
+
+Considered and rejected: rejecting all surrogate escapes (excludes common JSON);
+passing surrogates through unchanged (produces invalid strings); a loader option
+with rejection as the default (splits behavior for the common JSON case).
+
 ## Interoperability notes
 
 - **YAML 1.2 processors** read JAML documents with the same structure. With the
   core schema they agree on nulls and type some other plain scalars as booleans,
-  integers or floats.
+  integers or floats. Documents with `\u` surrogate pairs may be rejected or read
+  differently (§11.5); JAML dumpers never write them.
 - **YAML 1.1 processors** (PyYAML, libyaml-based tools) also read JAML documents,
   with these known differences: YAML 1.1 types more scalars (`yes`, `no`, `on`,
   `off`, `0777`, `1_000`, `1:30`, timestamps); `<<` is a merge key; and some 1.2

@@ -30,4 +30,8 @@ All notable changes to the JAML specification. Versions are `MAJOR.MINOR`; see
   would load as null are always quoted on dump (§2.2, §3.1, §11, §12).
 - Plain keys the core schema would type (`200:`, `true:`, `null:`) are permitted,
   loaded as strings and reported as casts (§9.5). Decides open question Q8.
+- `\u` surrogate pairs in double-quoted scalars are combined into one code point
+  and reported (warning once per load, detail record per pair), with an option to
+  reject them; lone surrogates are errors; dumpers never write surrogate escapes
+  (§9.3, §11.5, §12.4). Decides open question Q5.
 - Dumpers refuse keys too long to write as JAML keys (§12.4 rule 6).

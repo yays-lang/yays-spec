@@ -103,7 +103,8 @@ exceptions are JSON texts that:
 3. contain a raw character that YAML does not allow, such as U+007F or U+0080–U+009F
    (§4.2);
 4. use a lone carriage return as whitespace (§4.3);
-5. contain `\u` escapes that form a lone surrogate (§9.3, **[Q5]**).
+5. contain `\u` escapes that form a lone surrogate (§9.3 rule 4). Surrogate pairs
+   are accepted, but reported (§11.5).
 
 ---
 
@@ -419,8 +420,17 @@ version: 1.2.3
    | `\` SPACE     | U+0020            | `\UHHHHHHHH` | 32-bit     |
 
 3. Any other character after `\` is an error.
-4. How `\u` escapes in the surrogate range (U+D800–U+DFFF) are handled is
-   **open** (**[Q5]**).
+4. **Surrogate escapes.** YAML 1.2.2 does not say what a `\u` escape in the
+   surrogate range (U+D800–U+DFFF) means. JAML follows JSON:
+   - A `\u` escape for a high surrogate (U+D800–U+DBFF) immediately followed by a
+     `\u` escape for a low surrogate (U+DC00–U+DFFF) is a **surrogate pair**. Together
+     they stand for the single code point they encode in UTF-16: `"\ud83d\ude00"`
+     is U+1F600. Loaders MUST report every pair they combine (§11.5).
+   - Any other escape for a surrogate code point is an error: a lone high or low
+     surrogate, a low surrogate before a high one, or `\U0000D800`–`\U0000DFFF`.
+   - Other YAML processors may reject surrogate pairs or load them differently.
+     Writing the character raw, or as `\UHHHHHHHH`, avoids this, and dumpers
+     always do so (§12.4 rule 9).
 
 ### 9.4 Block scalars
 
@@ -551,6 +561,24 @@ Reporting MUST NOT change the loaded data.
    1-based line and column.
 3. A loader MUST NOT return partial data for a rejected document.
 
+### 11.5 Surrogate pairs
+
+Surrogate pairs (§9.3 rule 4) are accepted for JSON compatibility, but a document
+that contains them is not read the same way by every YAML processor. Loaders
+therefore make them observable, as they do casts:
+
+1. **Summary.** Once per load operation, if at least one surrogate pair was
+   combined, the loader MUST issue a single warning through the host language's
+   warning mechanism. The warning MUST be distinguishable from the cast warning
+   (§11.3), so a caller can filter or escalate either one alone.
+2. **Detail.** For every surrogate pair, the loader MUST emit a diagnostic record
+   (e.g. a log record at an informational level) containing the 1-based line and
+   column of the pair's first `\u`, the escape text as written, and the resulting
+   code point.
+3. **Opt-out.** A loader MUST offer an option that makes a surrogate pair an error
+   (§11.4) instead. By default, pairs are accepted and reported.
+4. Reporting MUST NOT change the loaded data.
+
 ---
 
 ## 12. Dumping
@@ -635,6 +663,10 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    selected by the caller. The default is jaml.
 8. Comments are not part of the data and are not written unless an implementation
    offers a way to keep them (implementation-defined).
+9. A dumper MUST NOT write a `\u` escape for a surrogate code point, in any mode.
+   Characters above U+FFFF are written raw, or in jaml mode MAY be written as
+   `\UHHHHHHHH` in a double-quoted scalar. Host strings that contain unpaired
+   surrogates are not valid Unicode text and MUST be refused with an error.
 
 ### 12.5 The jaml output mode
 
@@ -675,7 +707,7 @@ The json mode writes a document that is both a JAML document and a JSON text
    U+0086–U+009F, U+FFFE and U+FFFF MUST be escaped with `\uHHHH` (or the short
    form where one exists). Other BMP characters MAY be escaped with `\uHHHH`.
 5. Characters above U+FFFF MUST be written as raw UTF-8, never as surrogate-pair
-   escapes (whose handling in YAML is open, **[Q5]**).
+   escapes (§12.4 rule 9). JSON has no `\U` escape.
 6. No trailing commas, comments, document markers or block scalars are written.
 7. Whitespace between tokens (compact or indented layout) is implementation-defined
    and MAY be chosen by the caller. Indentation MUST use spaces.
@@ -693,7 +725,7 @@ rules.
 ### 13.2 Conforming loaders
 
 A conforming loader accepts every conforming document, produces the data §11.1
-describes, reports casts as §11.3 describes, and rejects every non-conforming
+describes, reports casts and surrogate pairs as §11.3 and §11.5 describe, and rejects every non-conforming
 document as §11.4 describes.
 
 ### 13.3 Conforming dumpers
@@ -843,7 +875,6 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 | ID   | Question | Provisional answer |
 |------|----------|--------------------|
 | Q4   | Exact, language-neutral format for dumped floats (e.g. `1e+100` vs `1e100`, `100.0` vs `100`). pyJAML uses Python's `repr()`. | Shortest round-trip representation. |
-| Q5   | `\u` escapes in U+D800–U+DFFF: combine a valid high/low pair into one code point (as JSON does), or reject? Lone surrogates? YAML 1.2.2 does not say. | Combine valid pairs; reject lone surrogates. |
 | Q6   | File extension and media type: `.yaml`/`.yml` (valid YAML) or a dedicated one? Depends on the final name. | Use `.yaml`. |
 | Q7   | Should `%YAML 1.2` be permitted, to tell YAML 1.1 processors which version applies? | Not permitted. |
 
@@ -856,3 +887,6 @@ Decided questions (IDs are not reused):
   errors (§12.1 rules 2–4). Decided in 0.1.
 - **Q8** Plain keys the core schema would type (`200:`, `true:`, `null:`):
   permitted, loaded as strings and reported as casts (§9.5 rule 4). Decided in 0.1.
+- **Q5** Surrogate escapes: loaders combine valid `\u` pairs, report each one and
+  offer an option to reject them; lone surrogates are errors; dumpers never write
+  surrogate escapes (§9.3 rule 4, §11.5, §12.4 rule 9). Decided in 0.1.

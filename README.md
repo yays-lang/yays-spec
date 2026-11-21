@@ -48,7 +48,7 @@ supported yet.
 
 | Implementation | Language | Status |
 |----------------|----------|--------|
-| pyYAYS | Python | In development |
+| py-yays | Python | In development |
 
 A shared conformance test suite is planned. Tests cite the spec section they check
 (e.g. `SPEC §8.2 rule 4`).

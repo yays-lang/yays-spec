@@ -41,7 +41,7 @@ as a whole; the commit history records how it changed while being written.
   - How other YAML processors and JSON read YAYS documents (§2.3, §2.4).
   - The `.yays` file extension (§14.1).
   - An informative grammar (Appendix A) and open questions (Appendix B): Q1–Q5,
-    Q7 and Q8 are decided; Q6 (media type) and Q9–Q13 are open.
+    Q7 and Q8 are decided; Q6 (media type) and Q9–Q14 are open.
 - DESIGN.md with goals, non-goals and rationale.
 - IMPLEMENTING.md, an informative guide for implementers.
 - README.md.

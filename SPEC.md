@@ -994,6 +994,7 @@ tracked under "Decisions needed" in `yays-project/yays-spec/TODO.md`.
 | Q11  | `\U` escapes above U+10FFFF (§9.3 rule 5): an error, or something else? | An error (§11.4). |
 | Q12  | Positions (§11.3, §11.4, §11.5): does a leading byte order mark count towards the columns of line 1? | No: the first character after it is column 1. |
 | Q13  | Host languages with no warning mechanism (Rust, Go, ...): what satisfies the summary warning of §11.3 rule 1 and §11.5 rule 1? | The closest idiom, such as diagnostics returned with the data or a handler supplied by the caller, that the caller can filter or turn into an error. |
+| Q14  | Tabs after the indentation of a line that holds a block mapping or sequence value written as a flow node on a following line (`key:`, then a line of two spaces, a tab and `value`). YAML 1.2 allows them (`s-flow-line-prefix`, §Y6.3, via `s-l+flow-in-block`, §Y8.2.3), §4.4 permits tabs "as separation whitespace where YAML allows them", but §7.2 rule 5 and Appendix A (`s-indent(>m)`) admit only spaces before the node. Permit or reject? | Rejected (§4.4). |
 
 Decided questions (IDs are not reused):
 

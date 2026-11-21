@@ -1,6 +1,6 @@
-# JAML Design
+# YAYS Design
 
-Why JAML is shaped the way it is. The normative rules are in [SPEC.md](SPEC.md);
+Why YAYS is shaped the way it is. The normative rules are in [SPEC.md](SPEC.md);
 this document explains them. Section references like §7.2 point into SPEC.md.
 
 ## The problem
@@ -10,12 +10,12 @@ depend on anchors, tags, merge keys, multiple documents and type guessing that
 differs between YAML 1.1 and 1.2 (`no` is `false` in one and `"no"` in the other).
 JSON is predictable but has no comments and is tiring to write by hand.
 
-JAML keeps the parts of YAML people use for configuration and data files, keeps
+YAYS keeps the parts of YAML people use for configuration and data files, keeps
 JSON's data model, and drops the rest.
 
 ## Goals
 
-1. **A strict subset of YAML 1.2.** Every JAML document is a valid YAML 1.2
+1. **A strict subset of YAML 1.2.** Every YAYS document is a valid YAML 1.2
    document, so existing editors, linters and parsers keep working.
 2. **JSON's data model.** Mappings, sequences, strings and null. Nothing a JSON
    document could not hold, apart from comments.
@@ -33,11 +33,11 @@ JSON's data model, and drops the rest.
 ## Non-goals
 
 - Representing every YAML document. YAML features outside the subset are errors.
-- Round-tripping types. JAML stores strings; the application decides what they
+- Round-tripping types. YAYS stores strings; the application decides what they
   mean.
 - Preserving formatting or comments through load and dump. Implementations may
   offer it; the spec does not require it.
-- A new syntax. If YAML 1.2 can't express something, JAML can't either.
+- A new syntax. If YAML 1.2 can't express something, YAYS can't either.
 
 ## Principles
 
@@ -52,17 +52,27 @@ JSON's data model, and drops the rest.
   scalars, quoting and block scalars stay. Features rarely needed for data, and
   common sources of bugs, go.
 
+## Name
+
+The format is called YAYS, short for "YAYS: A YAML Subset" (a recursive acronym, as
+in "YAML Ain't Markup Language"). The first name, JAML, was dropped because it was
+already in use: `jaml` is taken on PyPI (a YAML and JSON parser), npm and crates.io,
+GitHub has a user `jaml` and an organization `jaml-org`, and `jaml.org` is
+registered. The expansion also described the format wrongly, since YAYS is not
+markup. YAYS says what the format is, and its names were free on the package
+registries and GitHub when it was chosen (2026-11-20).
+
 ## Key decisions
 
 ### Scalars are strings, apart from null (§2.2, §11)
 
 YAML's type resolution depends on the schema and the YAML version, and the same
 document gives different data in different parsers (the "Norway problem": `NO` is
-`false` in YAML 1.1). JAML removes resolution for booleans and numbers: those
+`false` in YAML 1.1). YAYS removes resolution for booleans and numbers: those
 scalars are strings.
 
 This is legitimate YAML. YAML 1.2 lets an application choose its schema, and
-JAML's is the core schema without its boolean, integer and float types. A YAML
+YAYS's is the core schema without its boolean, integer and float types. A YAML
 processor using the core schema sees the same structure and the same nulls, with
 some other scalars typed.
 
@@ -72,7 +82,7 @@ without the caller being able to find out.
 
 ### Null is kept (§2.2, §3.1, §12)
 
-Null is the one non-string scalar JAML keeps, so that "no value" and "the empty
+Null is the one non-string scalar YAYS keeps, so that "no value" and "the empty
 string" stay different values. Without it, a dumped `None` and a dumped `""`
 would load back identically, losing information callers routinely depend on
 (optional settings, cleared fields). Null is also unambiguous in a way numbers
@@ -88,7 +98,7 @@ more often a bug than an intent.
 
 ### Casts on load use the YAML 1.2 core schema (§11.2)
 
-A cast is defined against the YAML 1.2 core schema, not YAML 1.1, because JAML is a
+A cast is defined against the YAML 1.2 core schema, not YAML 1.1, because YAYS is a
 YAML 1.2 subset. So `yes` and `on` are not reported, while `true` and `42`
 are. Reporting the YAML 1.1 forms too was considered and rejected: they are strings
 in YAML 1.2, and reporting them would make the definition depend on two versions.
@@ -106,7 +116,7 @@ types, because a silent `str()` would hide mistakes.
 Languages format floats differently (`1e+100` in Python, `1e100` in Rust; `100.0`
 versus `100`), and their float types range from 16 to 64 bits or more. Pinning one
 exact format would force every implementation to reimplement another language's
-float printer, for no gain: JAML loads the text back as a string either way, and
+float printer, for no gain: YAYS loads the text back as a string either way, and
 the caller converts it.
 
 So the format is the implementation's, within limits. The text must be a number
@@ -121,7 +131,7 @@ read the same everywhere. (Decided for 0.1; was open question Q4.)
 ### Non-string keys are cast like values (§12.1)
 
 Host-language mappings often have integer or boolean keys (HTTP status codes,
-numeric IDs). JAML keys are strings, so these keys are cast exactly as values are,
+numeric IDs). YAYS keys are strings, so these keys are cast exactly as values are,
 and reported the same way. One rule for keys and values is easier to predict than
 refusing keys that would be accepted as values. Null, mappings and sequences as keys are
 refused, since no JSON key can hold them.
@@ -132,28 +142,28 @@ data silently, so a collision is an error. (Decided for 0.1; was open question Q
 Loading such output back relies on plain keys like `8080:` being allowed, which
 they are (see "Keys are single-line scalars").
 
-### Two output modes: jaml and json (§12.4–§12.6)
+### Two output modes: yays and json (§12.4–§12.6)
 
-Most output is for people, so the default **jaml** mode writes block style with
+Most output is for people, so the default **yays** mode writes block style with
 plain scalars. Some output is for programs that only read JSON, so the **json**
-mode writes a JSON text that is also a JAML document. Both modes follow the same
+mode writes a JSON text that is also a YAYS document. Both modes follow the same
 casting rules, so the same data dumped either way loads back to the same strings.
 
 In json mode every scalar except null is a JSON string: `8080` is written
-`"8080"`, never as a JSON number, while null is JSON `null`. JAML has no numbers, and writing some values unquoted would make json
-output load differently from jaml output. Characters above U+FFFF are written raw,
+`"8080"`, never as a JSON number, while null is JSON `null`. YAYS has no numbers, and writing some values unquoted would make json
+output load differently from yays output. Characters above U+FFFF are written raw,
 never as surrogate pairs (see below).
 
 ### Quoting typed-looking strings is opt-in (§12.5 rule 4)
 
 A string such as `"8080"` or `"true"` can be written plain (`port: 8080`) or quoted
-(`port: "8080"`). JAML loads both as the same string. The difference only matters
+(`port: "8080"`). YAYS loads both as the same string. The difference only matters
 to generic YAML processors, which type the plain form.
 
 Plain is the default because it is what people write by hand, and because the
 values usually came from casts anyway (an integer port dumped as `8080` reads
 naturally). Callers whose output is also read by other YAML tools can turn
-quoting on, so those tools see strings too. JAML loaders report the plain forms as
+quoting on, so those tools see strings too. YAYS loaders report the plain forms as
 casts, so nothing changes type silently. Strings that would load as null (`""`,
 `"null"`, `"~"`) are always quoted, because written plain they would come back as
 null. (Decided for 0.1; was open
@@ -164,7 +174,7 @@ question Q2.)
 Block style is why people choose YAML. Flow style stays because:
 
 - empty collections can only be written in flow style (`[]`, `{}`);
-- with flow style and double-quoted strings, almost any JSON text is a JAML
+- with flow style and double-quoted strings, almost any JSON text is a YAYS
   document (§2.3), so JSON files can be read unchanged.
 
 Flow style is restricted to the JSON-like core: no single-pair entries and no
@@ -195,25 +205,25 @@ double-quoted string. This also matches JSON, whose strings are single-line.
 
 JSON keys are strings, so collection keys, explicit keys (`?`) and empty keys go.
 Plain keys that look like numbers or booleans (`200:`, `true:`) are common in
-real files, such as HTTP status maps, and the jaml dumper writes cast keys plain
+real files, such as HTTP status maps, and the yays dumper writes cast keys plain
 by default. So they are allowed, loaded as strings and reported as casts, exactly
 like typed-looking values. Refusing them would break those files and force
 dumpers to always quote such keys. (Decided for 0.1; was open question Q8.)
 
-Duplicate keys are already invalid in YAML. In JAML, `1` and `"1"` are the same
+Duplicate keys are already invalid in YAML. In YAYS, `1` and `"1"` are the same
 key, because both are the string `"1"`.
 
 YAML limits implicit keys to one line and 1024 characters, so a parser can find
 the `:` with bounded lookahead. YAML 1.2 does not apply that limit to keys inside
 flow mappings, and it allows a line break before their `:`, but libyaml and PyYAML
-reject both. JAML applies the block-mapping rule to every key: one rule is simpler,
+reject both. YAYS applies the block-mapping rule to every key: one rule is simpler,
 and those documents stay readable by common tools. The cost is a few unusual JSON
-texts that are not JAML documents (SPEC §2.3).
+texts that are not YAYS documents (SPEC §2.3).
 
 ### Empty documents are errors (§6.5)
 
 A document with no node is valid YAML and loads as null in most YAML libraries.
-JAML rejects it instead: an empty or comment-only file is far more often a mistake
+YAYS rejects it instead: an empty or comment-only file is far more often a mistake
 (a truncated write, the wrong path) than an intended value, and loading null (or
 `""`) would hide that. A document whose value really is null is written `null`,
 and one that is the empty string `""`. (Decided for 0.1; was open question Q1.)
@@ -224,17 +234,15 @@ Multiple documents don't fit the JSON data model. A single leading `---` is very
 common (Kubernetes, Ansible) and harmless, so it is allowed. Directives are not
 allowed at all. `%YAML 1.2` was considered, to tell YAML 1.1 parsers which version
 applies, but it doesn't change how they type scalars in practice, older parsers
-handle it inconsistently, and allowing one directive would invite the rest. JAML
+handle it inconsistently, and allowing one directive would invite the rest. YAYS
 documents are YAML 1.2 by definition. (Decided for 0.1; was open question Q7.)
 
-### `.jaml` file extension (§14.1)
+### `.yays` file extension (§14.1)
 
-A dedicated extension tells people and tools that a file follows JAML's rules
-(strings-only scalars, no anchors or tags), not general YAML. Because every JAML
+A dedicated extension tells people and tools that a file follows YAYS's rules
+(strings-only scalars, no anchors or tags), not general YAML. Because every YAYS
 document is valid YAML, `.yaml` remains allowed where a tool insists on it. Using
-the name in the extension is a deliberate exception to keeping "JAML" out of
-hard-to-rename places; if the name changes, the extension follows it. The media
-type is still open (Q6).
+the name in the extension is deliberate. The media type is still open (Q6).
 
 ### UTF-8 only, LF or CRLF only (§4)
 
@@ -254,11 +262,11 @@ does not define these escapes, and processors disagree: libyaml rejects them, an
 pure-Python PyYAML produces two lone surrogates, which are not valid text.
 
 Rejecting pairs would make every YAML tool agree, but would exclude many real JSON
-files. JAML instead follows JSON and combines valid pairs into one character. Lone
+files. YAYS instead follows JSON and combines valid pairs into one character. Lone
 surrogates stay errors, so every loaded string is valid Unicode. Because a
 document with pairs is not portable to every YAML tool, loaders report each pair
 the way they report casts, and offer an option to reject them. Dumpers never
-write surrogate escapes, so JAML output never carries the ambiguity onward.
+write surrogate escapes, so YAYS output never carries the ambiguity onward.
 (Decided for 0.1; was open question Q5.)
 
 Considered and rejected: rejecting all surrogate escapes (excludes common JSON);
@@ -267,7 +275,7 @@ with rejection as the default (splits behavior for the common JSON case).
 
 ## Interoperability
 
-How YAML 1.2 and YAML 1.1 processors and JSON read JAML documents is described in
+How YAML 1.2 and YAML 1.1 processors and JSON read YAYS documents is described in
 SPEC §2.3 and §2.4, because implementers and users need it as reference. Dumpers
 prefer output that YAML 1.1 processors read with the same structure (§12.4 rule
 10): widely used libraries such as PyYAML and libyaml still implement YAML 1.1,
@@ -280,7 +288,7 @@ keeping existing tools working.
   From 1.0 on, a minor version may only relax rules or clarify them, and a change
   that rejects documents earlier versions accepted (or vice versa changes their
   meaning) needs a new major version.
-- Branching and releases follow `jaml-project/DEVELOPMENT.md`. Every change is
+- Branching and releases follow `yays-project/DEVELOPMENT.md`. Every change is
   recorded in [CHANGELOG.md](CHANGELOG.md).
 - Open questions get an ID (`Q1`, `Q2`, ...) that is never reused. When one is
   decided, the spec text is updated, the row moves out of Appendix B, and this

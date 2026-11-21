@@ -1,9 +1,9 @@
-# JAML Specification
+# YAYS Specification
 
 **Version:** 0.1 (draft) · **Date:** 2026-11-20 · **Status:** working draft, not stable
 
-> The name "JAML" is under review and may change. This document is the source of
-> truth for every JAML implementation. Rationale for the choices made here is in
+> YAYS stands for "YAYS: A YAML Subset" and is pronounced *yays*, like "days".
+> This document is the source of truth for every YAYS implementation. Rationale for the choices made here is in
 > [DESIGN.md](DESIGN.md). Open questions are marked **[Q*n*]** and listed in
 > [Appendix B](#appendix-b-open-questions).
 
@@ -13,12 +13,12 @@
 
 ### 1.1 Scope
 
-JAML is a strict subset of YAML 1.2 whose data model is JSON's, plus end-of-line
+YAYS is a strict subset of YAML 1.2 whose data model is JSON's, plus end-of-line
 comments. This document defines:
 
-- which YAML 1.2 syntax a JAML document may use (§4–§10),
-- how a JAML document is turned into data (loading, §11),
-- how data is turned into a JAML document (dumping, §12),
+- which YAML 1.2 syntax a YAYS document may use (§4–§10),
+- how a YAYS document is turned into data (loading, §11),
+- how data is turned into a YAYS document (dumping, §12),
 - what conforming documents, loaders and dumpers must do (§13),
 - file naming (§14).
 
@@ -48,14 +48,14 @@ section of that specification. Examples are informative. Characters are written 
 ### 1.4 Terminology
 
 - **Document**: a character stream that is checked against this specification. A
-  *JAML document* is one that conforms to it.
+  *YAYS document* is one that conforms to it.
 - **Node**: a mapping, a sequence or a scalar (§3).
 - **Loader**: software that reads a document and produces data (§11).
 - **Dumper**: software that writes data as a document (§12). Also called an
   *emitter*.
 - **Processor**: a loader, a dumper, or both.
 - **Core schema**: the YAML 1.2 Core Schema (§Y10.3).
-- **Cast**: a change of type between the data a user sees and the data JAML
+- **Cast**: a change of type between the data a user sees and the data YAYS
   represents. On load, a plain scalar that the core schema would resolve to a
   boolean, integer or float, or a plain key that it would resolve to any
   non-string type (§11.2). On dump, a non-string input value converted to a
@@ -67,18 +67,18 @@ section of that specification. Examples are informative. Characters are written 
 
 ### 2.1 Subset of YAML
 
-Every JAML document MUST be a valid YAML 1.2.2 stream containing exactly one
-document, and that document MUST have a node (§6.5). JAML adds no syntax that YAML
+Every YAYS document MUST be a valid YAML 1.2.2 stream containing exactly one
+document, and that document MUST have a node (§6.5). YAYS adds no syntax that YAML
 lacks. It only restricts which YAML constructs may appear.
 
-For every construct JAML permits, its meaning (structure, scalar content, line
+For every construct YAYS permits, its meaning (structure, scalar content, line
 folding, escaping, chomping, and so on) is exactly the meaning YAML gives it. The
 only difference is the schema used to resolve scalars (§2.2).
 
-### 2.2 The JAML schema
+### 2.2 The YAYS schema
 
 YAML lets an application choose the schema that resolves untagged nodes (§Y10).
-JAML uses this schema:
+YAYS uses this schema:
 
 - A mapping resolves to a mapping (`tag:yaml.org,2002:map`).
 - A sequence resolves to a sequence (`tag:yaml.org,2002:seq`).
@@ -95,42 +95,42 @@ depend on the path from the root to a node, not only on its content (§Y3.3.2).
 A generic YAML processor that uses the core schema sees the same structure and the
 same null values, but types some other plain scalars as integers, floats or
 booleans, and resolves plain keys such as `200:` or `null:` to non-string keys.
-JAML reports those scalars as casts (§11.2). Two keys that are different strings
+YAYS reports those scalars as casts (§11.2). Two keys that are different strings
 but equal under the core schema (`1:` and `01:`, `null:` and `~:`) are duplicates
 to such a processor (§2.4, [Q9]).
 
 ### 2.3 Relationship to JSON
 
-The JAML data model is the JSON data model [RFC 8259] with every number, `true`
-and `false` replaced by a string (§3). JSON `null` is JAML null.
+The YAYS data model is the JSON data model [RFC 8259] with every number, `true`
+and `false` replaced by a string (§3). JSON `null` is YAYS null.
 
-JAML permits JSON-style flow collections (§8) and double-quoted strings (§9.3), so
-a JSON text is normally also a JAML document with the same structure. The
+YAYS permits JSON-style flow collections (§8) and double-quoted strings (§9.3), so
+a JSON text is normally also a YAYS document with the same structure. The
 exceptions are JSON texts that:
 
 1. contain duplicate object keys (§3.2);
 2. contain a key longer than 1024 characters (§9.5 rule 2);
 3. put a line break between an object key and its `:` (§8.2 rule 3);
-4. contain, inside a string, a raw character that JAML does not allow: U+007F,
+4. contain, inside a string, a raw character that YAYS does not allow: U+007F,
    U+0080–U+009F other than U+0085, U+FEFF, U+FFFE or U+FFFF (§4.1, §4.2, [Q10]);
 5. use a lone carriage return as whitespace (§4.3);
 6. contain `\u` escapes that form a lone surrogate (§9.3 rule 4). Surrogate pairs
    are accepted, but reported (§11.5).
 
 YAML 1.2 itself allows items 2 and 3 in flow mappings, and item 4 inside quoted
-scalars. JAML excludes items 2 and 3 because common YAML processors reject them
+scalars. YAYS excludes items 2 and 3 because common YAML processors reject them
 (§2.4); whether to keep excluding item 4 is open ([Q10]).
 
 ### 2.4 Other YAML processors (informative)
 
-- **YAML 1.2 processors** read JAML documents with the same structure, except as
+- **YAML 1.2 processors** read YAYS documents with the same structure, except as
   noted here. With the core schema, they agree on null values, but type some plain values as booleans,
   integers or floats, and some plain keys as booleans, integers, floats or null
   (§11.2). Two keys that are different strings but equal under the core schema,
   such as `1:` and `01:` or `null:` and `~:`, are duplicates to such a processor,
   which may reject the document or keep only one of the entries ([Q9]). Documents
   with `\u` surrogate pairs may be rejected or read differently (§11.5).
-- **YAML 1.1 processors** (PyYAML, libyaml-based tools) also read JAML documents,
+- **YAML 1.1 processors** (PyYAML, libyaml-based tools) also read YAYS documents,
   with these known differences:
   - YAML 1.1 types more plain scalars (`yes`, `no`, `on`, `off`, `1_000`, `1:30`,
     timestamps), and types some differently (`0777` is octal 511, not 777).
@@ -143,7 +143,7 @@ scalars. JAML excludes items 2 and 3 because common YAML processors reject them
     indentation, which YAML 1.2 rejects.
 
   Dumpers avoid these differences where they can (§12.4 rule 10).
-- **JSON** texts are JAML documents except in the cases listed in §2.3.
+- **JSON** texts are YAYS documents except in the cases listed in §2.3.
 
 ---
 
@@ -151,7 +151,7 @@ scalars. JAML excludes items 2 and 3 because common YAML processors reject them
 
 ### 3.1 Nodes
 
-A JAML document represents exactly one node. A document with no node is an
+A YAYS document represents exactly one node. A document with no node is an
 error (§6.5). A node is one of:
 
 - **Mapping**: a collection of key/value pairs. Each key is a string; each value is a
@@ -171,7 +171,7 @@ properties: tags and anchors are not permitted, and neither are aliases (§10).
    values (after quote removal and escape processing) are the same sequence of code
    points. No Unicode normalization is applied. Because every scalar is a string,
    `1` and `"1"` are the same key, as are `true` and `'true'`.
-3. A document with a duplicate key is not a JAML document.
+3. A document with a duplicate key is not a YAYS document.
 
 ### 3.3 Order
 
@@ -188,7 +188,7 @@ Sequence order is significant and MUST be preserved.
 
 ### 4.1 Encoding
 
-A JAML document MUST be encoded in UTF-8 [RFC 3629]. UTF-16 and UTF-32, which YAML
+A YAYS document MUST be encoded in UTF-8 [RFC 3629]. UTF-16 and UTF-32, which YAML
 also allows, are not permitted.
 
 A document MAY begin with a byte order mark (U+FEFF). Loaders MUST accept and
@@ -207,12 +207,12 @@ sequences in double-quoted scalars (§9.3).
 
 YAML 1.2 is more permissive inside quoted scalars: for JSON compatibility it allows
 every character except C0 controls there (`nb-json`, §Y5.1), including U+FEFF
-(§Y5.2). JAML does not ([Q10]).
+(§Y5.2). YAYS does not ([Q10]).
 
 ### 4.3 Line breaks
 
 A line break is either LF (U+000A) or CR LF (U+000D U+000A). A CR that is not
-followed by LF is an error. (YAML also allows a lone CR; JAML does not.)
+followed by LF is an error. (YAML also allows a lone CR; YAYS does not.)
 
 A line break inside a scalar's content is loaded as LF, as YAML specifies (§Y5.4).
 Dumpers MUST write LF line breaks and SHOULD end the document with a line break.
@@ -227,7 +227,7 @@ indentation (§Y6.1). Tabs MAY appear as separation whitespace where YAML allows
 them, such as before a comment or between flow tokens (§8.3).
 
 The indentation of a line is the number of spaces it begins with. Each block
-collection chooses its own indentation (§7.1); JAML does not require a fixed
+collection chooses its own indentation (§7.1); YAYS does not require a fixed
 number of spaces per level.
 
 ---
@@ -253,7 +253,7 @@ There are no block comments or inline comments that end before the line does.
 
 ### 6.1 One document
 
-A JAML stream contains exactly one document, and that document has a node (§6.5).
+A YAYS stream contains exactly one document, and that document has a node (§6.5).
 Multiple documents are not permitted.
 
 ### 6.2 Document markers
@@ -284,7 +284,7 @@ all of its block content is then indented relative to that line.
 ### 6.5 Empty documents
 
 A document that contains no node (nothing at all, or only blank lines, comments, a
-byte order mark and markers) is valid YAML but is **not** a JAML document. Loaders
+byte order mark and markers) is valid YAML but is **not** a YAYS document. Loaders
 MUST reject it (§11.4). A document whose root is null is written `null`; one whose
 root is the empty string is written `""`.
 
@@ -383,7 +383,7 @@ empty:               # loads as null
    repeated commas are not permitted.
 3. Each pair is a key, optional whitespace, `:` and a value. Keys follow §9.5. The
    key and its `:` MUST be on the same line. (YAML allows a line break between them
-   in flow mappings; JAML does not, §2.3.)
+   in flow mappings; YAYS does not, §2.3.)
 4. After a quoted key, the value MAY directly follow the `:` (`{"a":1}`), as in
    JSON. After a plain key, the `:` MUST be followed by whitespace or a line break.
    (`{a:1}` is a plain key `a:1` with no value, and is therefore an error.)
@@ -468,7 +468,7 @@ version: 1.2.3
 
 3. Any other character after `\` is an error.
 4. **Surrogate escapes.** YAML 1.2.2 does not say what a `\u` escape in the
-   surrogate range (U+D800–U+DFFF) means. JAML follows JSON:
+   surrogate range (U+D800–U+DFFF) means. YAYS follows JSON:
    - A `\u` escape for a high surrogate (U+D800–U+DBFF) immediately followed by a
      `\u` escape for a low surrogate (U+DC00–U+DFFF) is a **surrogate pair**. Together
      they stand for the single code point they encode in UTF-16: `"\ud83d\ude00"`
@@ -479,7 +479,7 @@ version: 1.2.3
      Writing the character raw, or as `\UHHHHHHHH`, avoids this, and dumpers
      always do so (§12.4 rule 9).
 5. A `\U` escape above U+10FFFF (`\U00110000`–`\UFFFFFFFF`) does not denote a code
-   point, and YAML 1.2.2 does not say what it means. How JAML treats it is open
+   point, and YAML 1.2.2 does not say what it means. How YAYS treats it is open
    ([Q11]).
 
 ### 9.4 Block scalars
@@ -508,7 +508,7 @@ folded: >-
 2. The key, from its first character up to and including any whitespace before the
    `:`, MUST NOT be longer than 1024 Unicode characters. This is YAML's limit on
    implicit keys (§Y7.4.2, §Y8.2.2). YAML does not apply it to keys in flow
-   mappings; JAML applies it to every key.
+   mappings; YAYS applies it to every key.
 3. A quoted key MAY be empty (`"": value`). A plain key cannot be empty.
 4. Keys are always strings, never null. A plain key that the core schema would
    resolve to a non-string type (`200:`, `true:`, `null:`, `~:`) is loaded as a
@@ -517,12 +517,12 @@ folded: >-
 
 ---
 
-## 10. YAML features not in JAML
+## 10. YAML features not in YAYS
 
-A document that uses any of these is not a JAML document. Loaders MUST reject it
+A document that uses any of these is not a YAYS document. Loaders MUST reject it
 (§11.4).
 
-| Feature                                     | YAML        | JAML rule |
+| Feature                                     | YAML        | YAYS rule |
 |---------------------------------------------|-------------|-----------|
 | Encodings other than UTF-8                  | §Y5.2       | §4.1      |
 | Byte order marks other than at the start, including inside quoted scalars | §Y5.2 | §4.1 |
@@ -552,7 +552,7 @@ Notes:
 
 - §4–§9 are normative and this table summarizes them. A construct they exclude is
   not permitted even if the table leaves it out.
-- The `<<` merge key is a YAML 1.1 type and is not part of YAML 1.2. In JAML, `<<`
+- The `<<` merge key is a YAML 1.1 type and is not part of YAML 1.2. In YAYS, `<<`
   is an ordinary string key with no special meaning (and since aliases are not
   permitted, the usual `<<: *base` form cannot be written).
 - Features marked "already invalid YAML" are listed so implementations give a clear
@@ -564,7 +564,7 @@ Notes:
 
 ### 11.1 Result
 
-A loader reads a JAML document and returns its root node as host-language data:
+A loader reads a YAYS document and returns its root node as host-language data:
 
 - mapping → the host's mapping/dictionary type, with string keys;
 - sequence → the host's list/array type;
@@ -573,14 +573,14 @@ A loader reads a JAML document and returns its root node as host-language data:
 
 Loaders MUST NOT return any other type for a node, MUST NOT resolve booleans,
 integers or floats, and MUST NOT offer an option that does so while still claiming
-to load JAML. Converting strings to other types is the caller's job.
+to load YAYS. Converting strings to other types is the caller's job.
 
 ### 11.2 Casts on load
 
 A **cast** on load is a plain scalar that the core schema (§Y10.3.2) would resolve
 to a boolean, integer or float, or a plain key (§9.5) that it would resolve to any
 non-string type, including null. Quoted scalars and block scalars are never casts.
-A null value (§2.2) is not a cast: JAML and the core schema agree on it.
+A null value (§2.2) is not a cast: YAYS and the core schema agree on it.
 
 | Core type | Matches (the entire scalar)                                                     |
 |-----------|---------------------------------------------------------------------------------|
@@ -618,7 +618,7 @@ Reporting MUST NOT change the loaded data.
 
 ### 11.4 Errors
 
-1. A loader MUST reject a document that is not a JAML document. It MUST NOT
+1. A loader MUST reject a document that is not a YAYS document. It MUST NOT
    silently accept, repair or reinterpret it.
 2. The error SHOULD state which rule was broken and SHOULD give the position as a
    1-based line and column.
@@ -718,7 +718,7 @@ limits:
    `float`). A dumper that writes fewer digits than that MUST document it, and
    SHOULD offer a way to get the exact form.
 
-Consumers can therefore rely on at least binary16 precision from any JAML dumper,
+Consumers can therefore rely on at least binary16 precision from any YAYS dumper,
 and on the exact value from dumpers that follow rule 3.
 
 ### 12.3 Reporting casts on dump
@@ -733,7 +733,7 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
 
 ### 12.4 Output requirements (all modes)
 
-1. Output MUST be a JAML document (and therefore valid YAML 1.2.2).
+1. Output MUST be a YAYS document (and therefore valid YAML 1.2.2).
 2. Loading the output with a conforming loader MUST give the input data, with the
    casts of §12.1 and §12.2 applied and mapping order aside (§3.3). In particular,
    null values load back as null and strings load back as strings.
@@ -750,14 +750,14 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
 5. A dumper MUST escape, in double quotes, any character not allowed raw by §4.1
    or §4.2, including U+FEFF.
 6. A dumper MUST refuse, with an error, a mapping key whose written form would
-   exceed the 1024-character key limit (§9.5), since JAML has no other way to write
+   exceed the 1024-character key limit (§9.5), since YAYS has no other way to write
    it.
-7. A dumper MUST support two output modes, **jaml** (§12.5) and **json** (§12.6),
-   selected by the caller. The default is jaml.
+7. A dumper MUST support two output modes, **yays** (§12.5) and **json** (§12.6),
+   selected by the caller. The default is yays.
 8. Comments are not part of the data and are not written unless an implementation
    offers a way to keep them (implementation-defined).
 9. A dumper MUST NOT write a `\u` escape for a surrogate code point, in any mode.
-   Characters above U+FFFF are written raw, or in jaml mode MAY be written as
+   Characters above U+FFFF are written raw, or in yays mode MAY be written as
    `\UHHHHHHHH` in a double-quoted scalar. Host strings that contain unpaired
    surrogates are not valid Unicode text and MUST be refused with an error.
 10. A dumper SHOULD prefer output that YAML 1.1 processors also read with the same
@@ -765,9 +765,9 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
     in double-quoted scalars (`\N`, `\L`, `\P`, or `\u0085`, `\u2028`, `\u2029`
     in json mode), because YAML 1.1 treats them as line breaks.
 
-### 12.5 The jaml output mode
+### 12.5 The yays output mode
 
-The jaml mode writes conventional, hand-editable JAML.
+The yays mode writes conventional, hand-editable YAYS.
 
 1. Non-empty mappings and sequences SHOULD be written in block style unless the
    caller asks for flow style. Empty ones MUST be written as `{}` and `[]`.
@@ -778,11 +778,11 @@ The jaml mode writes conventional, hand-editable JAML.
    default**, that quotes every string the core schema would resolve to a boolean,
    integer or float if it were written plain (the patterns of §11.2, e.g. `42`,
    `3.14`, `true`).
-   - Off: such strings are written plain (`port: 8080`). JAML loaders read them back
+   - Off: such strings are written plain (`port: 8080`). YAYS loaders read them back
      as the same strings and report them as casts (§11.2). Generic YAML processors
      read them as typed values.
    - On: they are quoted (`port: "8080"`). Every YAML 1.2 processor then reads them
-     as strings, and JAML loaders do not report them as casts.
+     as strings, and YAYS loaders do not report them as casts.
    - Strings that would load as null (`""`, `"null"`, `"~"`, ...) are always
      quoted (§12.4 rule 4), whatever this option says, so null and the empty string
      stay distinct.
@@ -790,7 +790,7 @@ The jaml mode writes conventional, hand-editable JAML.
 
 ### 12.6 The json mode
 
-The json mode writes a document that is both a JAML document and a JSON text
+The json mode writes a document that is both a YAYS document and a JSON text
 [RFC 8259], for consumers that only read JSON.
 
 1. Output MUST be a JSON text as defined by RFC 8259, and MUST satisfy §12.4.
@@ -844,8 +844,8 @@ truncating or dropping data.
 
 ### 14.1 File name extension
 
-A file that contains a JAML document SHOULD use the extension `.jaml`. Because a
-JAML document is also a YAML document, it MAY be stored with a YAML extension
+A file that contains a YAYS document SHOULD use the extension `.yays`. Because a
+YAYS document is also a YAML document, it MAY be stored with a YAML extension
 (`.yaml`, `.yml`) where a tool requires one. Loaders MUST NOT change their
 behavior based on a file's name.
 
@@ -860,7 +860,7 @@ The media type is **open** (**[Q6]**).
 **Status: informative draft.** This grammar summarizes the syntax rules of §4–§9.
 If it disagrees with the prose, the prose wins and the grammar has a bug. Every
 production here matches a subset of the corresponding YAML 1.2.2 production, and a
-JAML document MUST parse to the same structure under both. Scalar content
+YAYS document MUST parse to the same structure under both. Scalar content
 (folding, chomping, escapes) is computed as YAML specifies.
 
 Notation: W3C EBNF. `A - B` matches `A` but not `B`. `n` is the indentation of the
@@ -984,7 +984,7 @@ block-content(n) ::= /* lines indented more than n, as YAML §8.1 l-literal-cont
 
 These are not yet decided. Until they are, processors SHOULD follow the
 provisional answer where one is given, and MUST document what they do. They are
-tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
+tracked under "Decisions needed" in `yays-project/yays-spec/TODO.md`.
 
 | ID   | Question | Provisional answer |
 |------|----------|--------------------|
@@ -998,7 +998,7 @@ tracked under "Decisions needed" in `jaml-project/jaml-spec/TODO.md`.
 Decided questions (IDs are not reused):
 
 - **Q1** Empty documents: an error (§6.5). Decided in 0.1.
-- **Q2** Quoting typed-looking strings on dump: a jaml-mode option, off by default;
+- **Q2** Quoting typed-looking strings on dump: a yays-mode option, off by default;
   always quoted in json mode (§12.5 rule 4, §12.6). Decided in 0.1.
 - **Q3** Non-string keys on dump: cast like values; collisions after casting are
   errors (§12.1 rules 2–4). Decided in 0.1.

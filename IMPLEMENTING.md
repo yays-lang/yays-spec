@@ -1,6 +1,6 @@
-# Implementing JAML
+# Implementing YAYS
 
-A guide for people writing a JAML loader or dumper, in any language. It describes
+A guide for people writing a YAYS loader or dumper, in any language. It describes
 a processing model that satisfies the specification, the rules worth
 implementing once and sharing, and the places where implementations commonly go
 wrong.
@@ -27,7 +27,7 @@ Appendix B.
    block collections by indentation (§7), flow collections (§8), single-line
    scalars and block scalars (§9). Appendix A summarizes the grammar. Decode
    escapes in double-quoted scalars here, including surrogate pairs (§9.3), since
-   this is where their position is known. Recognize the constructs JAML excludes
+   this is where their position is known. Recognize the constructs YAYS excludes
    (anchors, tags, `?` keys, directives, ...) so errors can name them; the table
    in §10 is a checklist.
 4. **Build the data.** A plain scalar that is not a key and matches the null
@@ -46,7 +46,7 @@ Appendix B.
    well as values; cast all keys of a mapping before checking them for collisions
    (§12.1 rule 4). Refuse strings that are not valid Unicode, such as those with
    unpaired surrogates (§12.4 rule 9). Report each cast with its path (§12.3).
-2. **Choose a representation.** Pick the mode (§12.4 rule 7). In jaml mode, choose
+2. **Choose a representation.** Pick the mode (§12.4 rule 7). In yays mode, choose
    each collection's style and each scalar's style (§12.5); in json mode, write
    JSON (§12.6). Escape what must be escaped (§12.4 rules 5 and 10).
 3. **Write.** UTF-8 without a byte order mark, LF line breaks (§12.4 rule 3).
@@ -108,10 +108,10 @@ string cannot break the round-trip property for scalars.
 ### Characters and lines
 
 - **Don't use the host's line splitter.** Many treat more characters as line
-  breaks than JAML does, or accept a lone CR, which JAML forbids. Python's
+  breaks than YAYS does, or accept a lone CR, which YAYS forbids. Python's
   `str.splitlines()` also splits on U+000B, U+000C, U+001C–U+001E, U+0085, U+2028
   and U+2029. Java's `BufferedReader.readLine()` ends a line at a lone CR, hiding
-  an error. In JAML, U+0085, U+2028 and U+2029 are content (§4.3).
+  an error. In YAYS, U+0085, U+2028 and U+2029 are content (§4.3).
 - **U+FEFF** is allowed only as the very first character. Inside a quoted
   scalar it is still an error (§4.1, §4.2), and dumpers must escape it.
 
@@ -172,8 +172,8 @@ string cannot break the round-trip property for scalars.
 Options the spec requires:
 
 - a loader option that makes surrogate pairs errors (§11.5 rule 3);
-- dumper output modes jaml (the default) and json (§12.4 rule 7);
-- a jaml-mode dumper option, off by default, that quotes strings the core schema
+- dumper output modes yays (the default) and json (§12.4 rule 7);
+- a yays-mode dumper option, off by default, that quotes strings the core schema
   would type (§12.5 rule 4).
 
 Behavior each implementation documents:
@@ -192,6 +192,6 @@ Behavior each implementation documents:
 - Load every example in SPEC.md. Write an invalid document for each row of §10.
 - Test the round trip in both modes, and count reports: one summary per call,
   one detail record per cast or pair.
-- Valid JAML documents are valid YAML 1.2, so a YAML 1.2 reference parser can
+- Valid YAYS documents are valid YAML 1.2, so a YAML 1.2 reference parser can
   cross-check their structure, allowing for the differences in §2.4.
 - A shared conformance suite is planned; its test format will be defined there.

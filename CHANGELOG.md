@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the JAML specification. Versions are `MAJOR.MINOR`; see
+All notable changes to the YAYS specification. Versions are `MAJOR.MINOR`; see
 [DESIGN.md](DESIGN.md#how-the-spec-evolves).
 
 ## Unreleased
@@ -8,13 +8,18 @@ All notable changes to the JAML specification. Versions are `MAJOR.MINOR`; see
 Version 0.1 has not been released. Until it is, this section describes the draft
 as a whole; the commit history records how it changed while being written.
 
+### Changed
+
+- The format is named YAYS ("YAYS: A YAML Subset"), replacing the working name
+  JAML (see DESIGN.md, "Name").
+
 ### Added
 
 - First draft of the specification (SPEC.md, version 0.1):
   - A YAML 1.2.2 subset with JSON's data model: mappings, sequences, strings and
     null. Exactly one document, which must have a node (§6.5); no directives,
     including `%YAML 1.2` (§6.3); UTF-8 only; LF or CRLF line breaks.
-  - The JAML schema: plain `null`, `Null`, `NULL`, `~` and empty values load as
+  - The YAYS schema: plain `null`, `Null`, `NULL`, `~` and empty values load as
     null, distinct from `""`; every other scalar, and every key, loads as a string
     (§2.2, §11.1).
   - Casts, and how loaders and dumpers report them: one warning per call and a
@@ -30,11 +35,11 @@ as a whole; the commit history records how it changed while being written.
     written as `null`, and strings that would load as null are always quoted.
     Keys longer than 1024 characters are refused, and surrogate escapes are never
     written.
-  - Two dumper output modes, jaml (default) and json (§12.4–§12.6). In jaml mode,
+  - Two dumper output modes, yays (default) and json (§12.4–§12.6). In yays mode,
     quoting strings the core schema would type is an option, off by default; json
     mode writes every scalar except null as a JSON string.
-  - How other YAML processors and JSON read JAML documents (§2.3, §2.4).
-  - The `.jaml` file extension (§14.1).
+  - How other YAML processors and JSON read YAYS documents (§2.3, §2.4).
+  - The `.yays` file extension (§14.1).
   - An informative grammar (Appendix A) and open questions (Appendix B): Q1–Q5,
     Q7 and Q8 are decided; Q6 (media type) and Q9–Q13 are open.
 - DESIGN.md with goals, non-goals and rationale.

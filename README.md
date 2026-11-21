@@ -1,7 +1,7 @@
-# JAML Specification
+# YAYS Specification
 
-JAML ("Just A Markup Language", **name under review**) is the strict subset of
-YAML 1.2 that lines up with JSON, plus end-of-line comments.
+YAYS ("YAYS: A YAML Subset", pronounced *yays*, rhymes with *days*) is the strict
+subset of YAML 1.2 that lines up with JSON, plus end-of-line comments.
 
 ```yaml
 # Comments are allowed, and carry no data.
@@ -17,7 +17,7 @@ notes: |
   a block scalar.
 ```
 
-- **Every JAML document is a valid YAML 1.2 document.** JAML adds no syntax.
+- **Every YAYS document is a valid YAML 1.2 document.** YAYS adds no syntax.
 - **The data model is JSON's**: mappings, sequences, strings and null. No anchors,
   aliases, tags, multiple documents or complex keys.
 - **Every scalar loads as a string, except null.** `8080`, `3.14` and `true` load
@@ -48,7 +48,7 @@ supported yet.
 
 | Implementation | Language | Status |
 |----------------|----------|--------|
-| pyJAML | Python | In development |
+| pyYAYS | Python | In development |
 
 A shared conformance test suite is planned. Tests cite the spec section they check
 (e.g. `SPEC §8.2 rule 4`).
@@ -56,9 +56,9 @@ A shared conformance test suite is planned. Tests cite the spec section they che
 ## Contributing
 
 The spec leads its implementations: behavior changes and clarifications land here
-first. Work happens on `develop`; see `jaml-project/DEVELOPMENT.md` for branching
+first. Work happens on `develop`; see `yays-project/DEVELOPMENT.md` for branching
 and releases. Planned work and open decisions are tracked in
-`jaml-project/jaml-spec/`.
+`yays-project/yays-spec/`.
 
 ## License
 

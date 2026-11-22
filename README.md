@@ -56,8 +56,9 @@ A shared conformance test suite is planned. Tests cite the spec section they che
 ## Contributing
 
 The spec leads its implementations: behavior changes and clarifications land here
-first. Work happens on `develop`; see `yays-project/DEVELOPMENT.md` for branching
-and releases. Planned work and open decisions are tracked in
+first. Each change is a topic on its own branch (`spec/<topic>`, `docs/<topic>`),
+reviewed and then merged into `develop`; see `yays-project/DEVELOPMENT.md`, which
+applies Back to the Drawing Board, for branching and releases. Planned work and open decisions are tracked in
 `yays-project/yays-spec/`.
 
 ## License

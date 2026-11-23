@@ -192,10 +192,9 @@ A YAYS document MUST be encoded in UTF-8 [RFC 3629]. UTF-16 and UTF-32, which YA
 also allows, are not permitted.
 
 A document MAY begin with a byte order mark (U+FEFF). Loaders MUST accept and
-ignore it. A dumper MUST NOT write one in the json output mode (§12.6). In the
-yays output mode (§12.5) it SHOULD NOT write one, but MAY write one back at the
-start of a document it is writing back that began with one (§12.4 rule 3). A
-byte order mark anywhere else is an error.
+ignore it. A dumper MUST NOT write one in the json output mode (§12.6), and
+SHOULD NOT in the yays output mode (§12.4 rule 3). A byte order mark anywhere else
+is an error.
 
 ### 4.2 Characters
 
@@ -218,10 +217,9 @@ A line break is either LF (U+000A) or CR LF (U+000D U+000A). A CR that is not
 followed by LF is an error. (YAML also allows a lone CR; YAYS does not.)
 
 A line break inside a scalar's content is loaded as LF, as YAML specifies (§Y5.4).
-In the json output mode (§12.6) a dumper MUST write LF line breaks. In the yays
-output mode (§12.5) it SHOULD, but MAY write back the CR LF line breaks of a
-document it is writing back (§12.4 rule 3). Dumpers SHOULD end the document with
-a line break.
+In the json output mode (§12.6) a dumper MUST write LF line breaks, and in the
+yays output mode (§12.5) it SHOULD (§12.4 rule 3). Dumpers SHOULD end the document
+with a line break.
 
 U+0085, U+2028 and U+2029 are not line breaks. They are ordinary content
 characters.
@@ -744,10 +742,12 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    casts of §12.1 and §12.2 applied and mapping order aside (§3.3). In particular,
    null values load back as null and strings load back as strings.
 3. Output MUST be UTF-8. In the json mode it MUST have LF line breaks and no byte
-   order mark. In the yays mode it SHOULD have them too; a dumper that writes back
-   a document it loaded, keeping its text (such as a round trip that keeps
-   comments, §12.4 rule 8), MAY keep that document's CR LF line breaks and leading
-   byte order mark (§4.1, §4.3).
+   order mark. In the yays mode it SHOULD have them too; the reason to differ that
+   this rule has in view is writing a loaded document back as it was, CR LF line
+   breaks and leading byte order mark included (such as a round trip that keeps
+   comments, rule 8). Which line breaks a yays-mode dumper writes, and whether it
+   writes a leading byte order mark, is otherwise implementation-defined; both
+   forms are valid YAYS and YAML 1.2 (§4.1, §4.3).
 4. A dumper MUST choose a scalar style that loads back as the exact string. A
    string may be written plain only if it is a valid plain scalar in its position
    (§9.1, §9.5) and does not load as null. So a dumper MUST quote (or, where §9.4
@@ -758,7 +758,7 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    marker. Whether keys that the core schema would type must be quoted is open
    ([Q9]).
 5. A dumper MUST escape, in double quotes, any character not allowed raw by §4.1
-   or §4.2, including U+FEFF.
+   or §4.2, including U+FEFF (a leading byte order mark under rule 3 aside).
 6. A dumper MUST refuse, with an error, a mapping key whose written form would
    exceed the 1024-character key limit (§9.5), since YAYS has no other way to write
    it.

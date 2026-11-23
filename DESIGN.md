@@ -250,13 +250,17 @@ JSON interchange requires UTF-8 (RFC 8259). UTF-16/32 support and lone-CR line
 breaks add work to every implementation for files nobody writes.
 
 On output, json mode is held to JSON's conventions: LF line breaks and no byte
-order mark (§4.1, §4.3, §12.4 rule 3). Yays mode writes them by default too, but
-may write back the CR LF line breaks and leading byte order mark of a document it
-is writing back, so that a round trip that keeps comments can leave a file
-exactly as it was, line for line (decided by the owner, 2026-11-23: the rule
-"applies to json dumping"). Both forms are valid YAML 1.2 and YAYS loaders
-already accept them, so nothing a reader sees changes. The alternative, LF
-always, made every round trip of a CRLF file rewrite every line.
+order mark, MUST (§4.1, §4.3, §12.4 rule 3; RFC 8259 §8.1). In yays mode they are
+SHOULD: the reason to differ is writing a document back as it was, so that a round
+trip that keeps comments leaves a CRLF file, or one with a byte order mark, as it
+was, line for line (decided by the owner, 2026-11-23: the rule "applies to json
+dumping"). Both forms are valid YAML 1.2, and YAYS loaders already accept them, so
+nothing a reader sees changes. The cost: yays-mode output is no longer fixed byte
+for byte across conforming dumpers, so a conformance test of yays output compares
+line breaks loosely, or what the output loads as. Alternatives: LF always (every
+round trip of a CRLF file rewrites every line); a MAY for write-backs only, under
+a MUST (a write-back is not something a test can see, so the rule could not be
+checked); a caller option (it moves the same choice to every API).
 
 ### All YAML escapes in double quotes (§9.3)
 

@@ -49,7 +49,9 @@ Appendix B.
 2. **Choose a representation.** Pick the mode (§12.4 rule 7). In yays mode, choose
    each collection's style and each scalar's style (§12.5); in json mode, write
    JSON (§12.6). Escape what must be escaped (§12.4 rules 5 and 10).
-3. **Write.** UTF-8 without a byte order mark, LF line breaks (§12.4 rule 3).
+3. **Write.** UTF-8. In json mode, LF line breaks and no byte order mark; in yays
+   mode the same unless the implementation writes a loaded document back as it
+   was (§12.4 rule 3).
    Check key lengths against the written form, after quoting and escaping (§12.4
    rule 6).
 

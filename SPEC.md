@@ -745,9 +745,9 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    order mark. In the yays mode it SHOULD have them too; the reason to differ that
    this rule has in view is writing a loaded document back as it was, CR LF line
    breaks and leading byte order mark included (such as a round trip that keeps
-   comments, rule 8). Which line breaks a yays-mode dumper writes, and whether it
-   writes a leading byte order mark, is otherwise implementation-defined; both
-   forms are valid YAYS and YAML 1.2 (§4.1, §4.3).
+   comments, rule 8). Which line break the new lines of a document written back
+   that way get is implementation-defined. Both forms are valid YAYS and YAML 1.2
+   (§4.1, §4.3).
 4. A dumper MUST choose a scalar style that loads back as the exact string. A
    string may be written plain only if it is a valid plain scalar in its position
    (§9.1, §9.5) and does not load as null. So a dumper MUST quote (or, where §9.4

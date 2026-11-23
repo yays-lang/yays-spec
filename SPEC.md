@@ -787,7 +787,8 @@ The yays mode writes conventional, hand-editable YAYS.
 4. **Quoting typed-looking strings.** A dumper MUST offer an option, **off by
    default**, that quotes every string the core schema would resolve to a boolean,
    integer or float if it were written plain (the patterns of §11.2, e.g. `42`,
-   `3.14`, `true`).
+   `3.14`, `true`). A dumper that writes a loaded document back (§12.4 rule 3) MAY
+   have it on by default there.
    - Off: such strings are written plain (`port: 8080`). YAYS loaders read them back
      as the same strings and report them as casts (§11.2). Generic YAML processors
      read them as typed values.

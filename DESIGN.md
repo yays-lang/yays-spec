@@ -169,6 +169,19 @@ casts, so nothing changes type silently. Strings that would load as null (`""`,
 null. (Decided for 0.1; was open
 question Q2.)
 
+A dumper that writes a loaded document back, such as a round trip that keeps
+comments, may default to quoting instead (§12.5 rule 4). Its output goes back into
+files that other tools also read, and the values it writes are usually strings
+edited in place rather than casts, so a changed `"3.10"` written plain would
+become the float 3.10 for those tools. Only the values it writes are quoted; the
+text it keeps stays as it was, so no untouched line changes. The cost: two
+conforming dumpers can differ in this default. Alternatives: leaving it to the
+caller (every round-trip program would have to remember it, and the one that
+forgets turns a version string into a float); making quoting a SHOULD or MUST for
+write-backs (stricter than the cases need: a dumper writing back JSON-shaped
+data from another source has no reason to quote). Decided by the owner,
+2026-11-23, for py-yays's round-trip mode.
+
 ### Block style and flow style both stay (§7, §8)
 
 Block style is why people choose YAML. Flow style stays because:

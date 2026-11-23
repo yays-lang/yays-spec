@@ -787,8 +787,10 @@ The yays mode writes conventional, hand-editable YAYS.
 4. **Quoting typed-looking strings.** A dumper MUST offer an option, **off by
    default**, that quotes every string the core schema would resolve to a boolean,
    integer or float if it were written plain (the patterns of §11.2, e.g. `42`,
-   `3.14`, `true`).
-   - Off: such strings are written plain (`port: 8080`). YAYS loaders read them back
+   `3.14`, `true`). A dumper that writes a loaded document back keeping its text,
+   as in §12.4 rule 3 (a round trip that keeps comments), MAY have it on by default
+   there; it then quotes the strings it writes, not the text it keeps.
+   - Off (the default, except as above): such strings are written plain (`port: 8080`). YAYS loaders read them back
      as the same strings and report them as casts (§11.2). Generic YAML processors
      read them as typed values.
    - On: they are quoted (`port: "8080"`). Every YAML 1.2 processor then reads them
@@ -1009,7 +1011,8 @@ tracked under "Decisions needed" in `yays-project/yays-spec/TODO.md`.
 Decided questions (IDs are not reused):
 
 - **Q1** Empty documents: an error (§6.5). Decided in 0.1.
-- **Q2** Quoting typed-looking strings on dump: a yays-mode option, off by default;
+- **Q2** Quoting typed-looking strings on dump: a yays-mode option, off by default
+  (a dumper writing a loaded document back MAY default it on);
   always quoted in json mode (§12.5 rule 4, §12.6). Decided in 0.1.
 - **Q3** Non-string keys on dump: cast like values; collisions after casting are
   errors (§12.1 rules 2–4). Decided in 0.1.

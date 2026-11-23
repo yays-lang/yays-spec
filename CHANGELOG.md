@@ -10,6 +10,9 @@ as a whole; the commit history records how it changed while being written.
 
 ### Changed
 
+- LF line breaks and no byte order mark are required of json-mode output; yays-mode
+  output may write back the CR LF line breaks and leading byte order mark of a
+  document it writes back, such as in a round trip (§4.1, §4.3, §12.4 rule 3).
 - The format is named YAYS ("YAYS: A YAML Subset"), replacing the working name
   JAML (see DESIGN.md, "Name").
 

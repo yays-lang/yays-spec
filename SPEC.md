@@ -140,9 +140,11 @@ scalars. YAYS excludes items 2 and 3 because common YAML processors reject them
   - Syntax is handled differently in places: some YAML 1.1 processors reject
     tabs after the indentation inside flow collections, or a tab after `:` or `-`
     in block collections, and they accept a closing bracket at the parent's
-    indentation, which YAML 1.2 rejects. They also accept a continuation line of a
-    quoted scalar with too little indentation, and a tab in the indentation of a
-    blank line inside a scalar, which YAML 1.2 rejects, and they reject a tab after the indentation of a plain scalar's continuation line (§9.6 rule 2).
+    indentation, which YAML 1.2 rejects. They also accept two things inside scalars
+    on several lines that YAML 1.2 and YAYS reject: a continuation line of a quoted
+    scalar with too little indentation, and a tab in the indentation of a blank line.
+    And they reject a tab after the indentation of a plain scalar's continuation line
+    (§9.6 rule 2).
 
   Dumpers avoid these differences where they can (§12.4 rule 10).
 - **JSON** texts are YAYS documents except in the cases listed in §2.3.
@@ -542,8 +544,8 @@ A plain, single-quoted or double-quoted scalar outside a key may be written on
 several lines. Its line breaks are folded exactly as YAML folds them (§Y6.5, §Y7.3);
 the rules below restate that, and where they differ from YAML, YAML decides:
 
-1. **Folding.** The unescaped whitespace around each line break is dropped. A single line
-   break becomes one space; a line break followed by *k* blank lines becomes *k*
+1. **Folding.** The unescaped whitespace around each line break is dropped. A single
+   line break becomes one space; a line break followed by *k* blank lines becomes *k*
    line feeds. All other whitespace inside quotes is kept.
 2. **Indentation.** Each continuation line that is not blank MUST be indented at
    least one space more than the block collection that contains the scalar, as for
@@ -564,8 +566,8 @@ the rules below restate that, and where they differ from YAML, YAML decides:
    joins the next line without a space. Whitespace before the `\` is kept, and
    whitespace at the start of the next line is dropped; a `\` before a space or tab
    there keeps the rest of the line's whitespace. A `\` followed by a space and then
-   the line break is an escaped space, and the line break is folded. Blank lines after an escaped line
-   break each give a line feed.
+   the line break is an escaped space, and the line break is folded. Blank lines after
+   an escaped line break each give a line feed.
 6. **Document markers.** A line inside a quoted scalar MUST NOT be a document marker
    (§6.2 rule 4), as in YAML.
 7. The scalar is a string. A quoted scalar always is, and a plain scalar on several
@@ -807,9 +809,8 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    allows, write as a block scalar) strings that are empty or would load as null
    (`null`, `Null`, `NULL`, `~`), have leading or trailing whitespace, start with
    an indicator that §9.1 rule 2 does not allow there (`- x`, `#x`, `[x`), contain
-   `: ` or ` #`, end with `:`, contain line breaks (a scalar kept as it was loaded
-   aside, §12.5 rule 6), or would be read as a document
-   marker. Whether keys that the core schema would type must be quoted is open
+   `: ` or ` #`, end with `:`, contain line breaks (except in a scalar written
+   back as it was loaded, §12.5 rule 6), or would be read as a document marker. Whether keys that the core schema would type must be quoted is open
    ([Q9]).
 5. A dumper MUST escape, in double quotes, any character not allowed raw by §4.1
    or §4.2, including U+FEFF (a leading byte order mark under rule 3 aside).

@@ -216,11 +216,11 @@ folds them; dumpers should not write them.
 The first draft refused them: they fold line breaks by rules few users know, they
 hide indentation errors, and JSON's strings are on one line. The owner reversed that
 on 2026-12-22 ("lets spec fixes for the long lines and multilines"), because the
-tools people move from write them unasked. PyYAML and ruamel.yaml wrap every string
-with spaces that is longer than about 80 columns, and PyYAML writes a string with line breaks as a
-single-quoted scalar on several lines, so a file whose data was plain strings was
-refused only because a program had saved it. Of 9,563 YAML files on one developer's
-machine, 876 were refused, about 560 of them for this.
+tools people move from write them unasked. PyYAML and ruamel.yaml wrap a string with
+spaces that is longer than about 80 columns, and PyYAML writes a string with line
+breaks as a single-quoted scalar on several lines, so a file whose data was plain
+strings was refused only because a program had saved it. Of 9,563 YAML files on one
+developer's machine, 876 were refused, about 560 of them for this.
 
 - *Cost:* folding, in every loader, and a forgotten quote is found later in the
   file. Dumpers still write one line or a block scalar, whose folding is explicit.

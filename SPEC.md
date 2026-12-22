@@ -13,8 +13,8 @@
 
 ### 1.1 Scope
 
-YAYS is a strict subset of YAML 1.2 whose data model is JSON's, plus end-of-line
-comments. This document defines:
+YAYS is a strict subset of YAML 1.2 whose data model is JSON's with a few additions,
+such as typed keys (§2.3), plus end-of-line comments. This document defines:
 
 - which YAML 1.2 syntax a YAYS document may use (§4–§10),
 - how a YAYS document is turned into data (loading, §11),
@@ -55,11 +55,11 @@ section of that specification. Examples are informative. Characters are written 
   *emitter*.
 - **Processor**: a loader, a dumper, or both.
 - **Core schema**: the YAML 1.2 Core Schema (§Y10.3).
-- **Cast**: a change of type between the data a user sees and the data YAYS
-  represents. On load, a plain scalar that the core schema would resolve to a
-  boolean, integer or float, or a plain key that it would resolve to any
-  non-string type (§11.2). On dump, a non-string input value converted to a
-  string (§12.2).
+- **Cast**: a change of type made because the output cannot hold the input's type.
+  The only cast is a number or boolean mapping key written as a string in the json
+  output mode (§12.6 rule 8). Loading casts nothing.
+- **YAML 1.1 difference**: a plain scalar that YAML 1.1 reads as another type or
+  value than the core schema does (§11.3).
 
 ---
 
@@ -72,37 +72,31 @@ document, and that document MUST have a node (§6.5). YAYS adds no syntax that Y
 lacks. It only restricts which YAML constructs may appear.
 
 For every construct YAYS permits, its meaning (structure, scalar content, line
-folding, escaping, chomping, and so on) is exactly the meaning YAML gives it. The
-only difference is the schema used to resolve scalars (§2.2).
+folding, escaping, chomping, and so on) is exactly the meaning YAML gives it, with
+the core schema (§2.2).
 
 ### 2.2 The YAYS schema
 
 YAML lets an application choose the schema that resolves untagged nodes (§Y10).
-YAYS uses this schema:
+YAYS uses YAML 1.2's **core schema** (§Y10.3), for values and for mapping keys:
 
-- A mapping resolves to a mapping (`tag:yaml.org,2002:map`).
-- A sequence resolves to a sequence (`tag:yaml.org,2002:seq`).
-- A **plain** scalar that is not a mapping key and matches the core schema's null
-  pattern (`null`, `Null`, `NULL`, `~`), and the empty scalar, resolve to null
-  (`tag:yaml.org,2002:null`).
-- **Every other scalar resolves to a string** (`tag:yaml.org,2002:str`), whatever
-  its style or content. This includes every mapping key (§9.5).
+- A mapping resolves to a mapping, and a sequence to a sequence.
+- A **plain** scalar resolves to null, a boolean, an integer or a float if the whole
+  scalar matches that type's pattern (§11.2). The empty scalar resolves to null.
+- **Every other scalar resolves to a string.** This includes every quoted scalar and
+  every block scalar, whatever its content: `8080` is an integer and `"8080"` is a
+  string.
 
-For values, this is the YAML core schema (§Y10.3) without its boolean, integer and
-float types. Keys always resolve to strings. YAML permits this: tag resolution may
-depend on the path from the root to a node, not only on its content (§Y3.3.2).
-
-A generic YAML processor that uses the core schema sees the same structure and the
-same null values, but types some other plain scalars as integers, floats or
-booleans, and resolves plain keys such as `200:` or `null:` to non-string keys.
-YAYS reports those scalars as casts (§11.2). Two keys that are different strings
-but equal under the core schema (`1:` and `01:`, `null:` and `~:`) are duplicates
-to such a processor (§2.4, [Q9]).
+A generic YAML 1.2 processor that uses the core schema therefore reads the same
+data from a YAYS document. YAML 1.1 processors type some plain scalars differently
+(§2.4, §11.3).
 
 ### 2.3 Relationship to JSON
 
-The YAYS data model is the JSON data model [RFC 8259] with every number, `true`
-and `false` replaced by a string (§3). JSON `null` is YAYS null.
+The YAYS data model is the JSON data model [RFC 8259], with these additions (§3): a
+mapping key may be null, a boolean or a number as well as a string; integers and
+floats are different types; and a float may be infinite or not a number. A JSON
+number with a fraction or an exponent is a float, and any other an integer.
 
 YAYS permits JSON-style flow collections (§8) and double-quoted strings (§9.3), so
 a JSON text is normally also a YAYS document with the same structure. The
@@ -123,17 +117,16 @@ scalars. YAYS excludes items 2 and 3 because common YAML processors reject them
 
 ### 2.4 Other YAML processors (informative)
 
-- **YAML 1.2 processors** read YAYS documents with the same structure, except as
-  noted here. With the core schema, they agree on null values, but type some plain values as booleans,
-  integers or floats, and some plain keys as booleans, integers, floats or null
-  (§11.2). Two keys that are different strings but equal under the core schema,
-  such as `1:` and `01:` or `null:` and `~:`, are duplicates to such a processor,
-  which may reject the document or keep only one of the entries ([Q9]). Documents
-  with `\u` surrogate pairs may be rejected or read differently (§11.5).
+- **YAML 1.2 processors** that use the core schema read YAYS documents as the same
+  data, except as noted here. Some add YAML 1.1 types to it (dates, `1_000`,
+  `0b101`). Documents with `\u` surrogate pairs may be rejected or read differently
+  (§11.5).
 - **YAML 1.1 processors** (PyYAML, libyaml-based tools) also read YAYS documents,
   with these known differences:
   - YAML 1.1 types more plain scalars (`yes`, `no`, `on`, `off`, `1_000`, `1:30`,
-    timestamps), and types some differently (`0777` is octal 511, not 777).
+    timestamps), reads some as other values (`0777` is octal 511, not 777), and
+    reads some of YAML 1.2's numbers as strings (`1e3`, `0o17`, `08`). YAYS loaders
+    log every such scalar (§11.3).
   - `<<` is a merge key.
   - U+0085, U+2028 and U+2029 are line breaks, so a scalar that contains them raw
     may be read differently or rejected.
@@ -158,24 +151,40 @@ scalars. YAYS excludes items 2 and 3 because common YAML processors reject them
 A YAYS document represents exactly one node. A document with no node is an
 error (§6.5). A node is one of:
 
-- **Mapping**: a collection of key/value pairs. Each key is a string; each value is a
+- **Mapping**: a collection of key/value pairs. Each key is a scalar; each value is a
   node.
 - **Sequence**: an ordered list of nodes.
-- **Scalar**: a string (a sequence of zero or more Unicode code points) or null.
-  Null and the empty string are different values.
+- **Scalar**: one of
+  - a **string**, a sequence of zero or more Unicode code points;
+  - an **integer**, of any size (§13.4);
+  - a **float**, a number with a fraction or exponent, positive or negative infinity,
+    or not a number;
+  - a **boolean**, true or false;
+  - **null**. Null and the empty string are different values.
 
-There are no other node types. In particular there are no numbers, booleans,
-binary values, timestamps, sets, ordered maps or references. Nodes carry no
+There are no other node types. In particular there are no binary values,
+timestamps, sets, ordered maps or references. Nodes carry no
 properties: tags and anchors are not permitted, and neither are aliases (§10).
 
 ### 3.2 Mapping keys
 
 1. Every key MUST be a scalar. Mappings and sequences MUST NOT be used as keys.
-2. Keys MUST be unique within a mapping. Two keys are the same if their string
-   values (after quote removal and escape processing) are the same sequence of code
-   points. No Unicode normalization is applied. Because every scalar is a string,
-   `1` and `"1"` are the same key, as are `true` and `'true'`.
+2. Keys MUST be unique within a mapping. Two keys are the same if they are
+   - strings with the same sequence of code points, after quote removal and escape
+     processing; no Unicode normalization is applied;
+   - numbers with the same value, integer or float, where the value of a float is the
+     IEEE 754 binary64 number nearest to its text (§11.2). So `1`, `01` and `1.0` are
+     the same key, as are `0.0` and `-0.0`, `0.1` and `0.10000000000000001`, and two
+     keys that are not a number (`.nan`). `9007199254740993` and
+     `9007199254740993.0` are different, since the float is 9007199254740992;
+   - the same boolean, or both null: `true` and `True`, `null` and `~`.
+
+   Keys of different types are otherwise different: `1` and `"1"` are two keys, as
+   are `true` and `'true'`.
 3. A document with a duplicate key is not a YAYS document.
+4. A loader whose host mapping type cannot hold two different keys at once (in
+   Python, `1` and `true` are equal) MUST refuse a mapping that has both, with an
+   error (§13.4). It MUST NOT drop either entry.
 
 ### 3.3 Order
 
@@ -420,8 +429,9 @@ servers: [
 
 ## 9. Scalars
 
-All scalars load as strings (§2.2). The style chosen only affects how the string
-is written.
+A plain scalar is null, a boolean, a number or a string, by its text (§2.2, §11.2).
+A scalar in any other style is a string, and the style chosen only affects how the
+string is written.
 
 ### 9.1 Plain scalars
 
@@ -523,10 +533,8 @@ folded: >-
    implicit keys (§Y7.4.2, §Y8.2.2). YAML does not apply it to keys in flow
    mappings; YAYS applies it to every key.
 3. A quoted key MAY be empty (`"": value`). A plain key cannot be empty.
-4. Keys are always strings, never null. A plain key that the core schema would
-   resolve to a non-string type (`200:`, `true:`, `null:`, `~:`) is loaded as a
-   string (`"200"`, `"true"`, `"null"`, `"~"`) and reported as a cast (§11.2).
-   Such keys are permitted.
+4. Keys have types as values do (§2.2): `200:` is an integer key, `true:` a boolean,
+   `null:` and `~:` null, and `"200":` a string.
 
 ### 9.6 Scalars on several lines
 
@@ -625,55 +633,75 @@ Notes:
 
 A loader reads a YAYS document and returns its root node as host-language data:
 
-- mapping → the host's mapping/dictionary type, with string keys;
+- mapping → the host's mapping/dictionary type;
 - sequence → the host's list/array type;
-- null (§2.2) → the host's null value (e.g. Python's `None`);
-- any other scalar → the host's string type.
+- null, boolean, integer, float and string → the host's type for each (e.g. Python's
+  `None`, `bool`, `int`, `float` and `str`).
 
-Loaders MUST NOT return any other type for a node, MUST NOT resolve booleans,
-integers or floats, and MUST NOT offer an option that does so while still claiming
-to load YAYS. Converting strings to other types is the caller's job.
+Loaders MUST NOT return any other type for a node. Dates and other types are the
+caller's to make from strings. Where a host has one type for all numbers, it is used
+for both integers and floats.
 
-### 11.2 Casts on load
+A loader MAY offer an option, off by default, that returns every scalar as a string
+with the text it was written with (after quote removal, escapes and folding), null
+included (as PyYAML's `BaseLoader` does). With it, the loader MUST accept and reject
+the same documents, except that keys that become the same string (`1` and `"1"`) are
+an error under §3.2 rule 4, and it reports nothing under §11.3.
 
-A **cast** on load is a plain scalar that the core schema (§Y10.3.2) would resolve
-to a boolean, integer or float, or a plain key (§9.5) that it would resolve to any
-non-string type, including null. Quoted scalars and block scalars are never casts.
-A null value (§2.2) is not a cast: YAYS and the core schema agree on it.
+### 11.2 Types of plain scalars
 
-| Core type | Matches (the entire scalar)                                                     |
+A plain scalar, value or key, has the type of the first row whose pattern matches
+the entire scalar, and is a string if none does:
+
+| Type  | Matches (the entire scalar)                                                     |
+|-------|---------------------------------------------------------------------------------|
+| null  | `null` `Null` `NULL` `~`, or the empty scalar (never a key, §9.5 rule 3)        |
+| bool  | `true` `True` `TRUE` `false` `False` `FALSE`                                    |
+| int   | `[-+]?[0-9]+` · `0o[0-7]+` · `0x[0-9a-fA-F]+`                                  |
+| float | `[-+]?(\.[0-9]+\|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?` · `[-+]?(\.inf\|\.Inf\|\.INF)` · `\.nan\|\.NaN\|\.NAN` |
+
+This is YAML 1.2.2 §10.3.2 exactly, with these values:
+
+1. An integer is decimal, whatever zeros it begins with (`0777` is 777); after `0o`
+   it is octal, and after `0x` hexadecimal. Its value MUST be exact (§13.4).
+2. A float is the host float nearest to the number written. A host with several float
+   types SHOULD use one at least as precise as IEEE 754 binary64. A number too large
+   for it MUST NOT become infinity (§13.4).
+3. The text itself is not part of the data: `1.10` is the float 1.1, and `0x1F` the
+   integer 31. Text that must be kept is quoted. (A dumper that writes a loaded
+   document back can keep it: §12.4 rule 11.)
+
+### 11.3 Reporting YAML 1.1 differences
+
+Many programs and libraries still read YAML 1.1, which gives some plain scalars
+another type or value. A loader MUST emit a diagnostic record (e.g. a log record at
+an informational level) for each such scalar, value or key. It MUST NOT issue a
+warning for them, and reporting MUST NOT change the loaded data.
+
+The YAML 1.1 type of a plain scalar is that of the first row that matches the entire
+scalar, and string if none does:
+
+| YAML 1.1 type | Matches (the entire scalar) |
 |-----------|---------------------------------------------------------------------------------|
-| null      | `null` `Null` `NULL` `~`, or the empty scalar (a cast only as a key)            |
-| bool      | `true` `True` `TRUE` `false` `False` `FALSE`                                    |
-| int       | `[-+]?[0-9]+` · `0o[0-7]+` · `0x[0-9a-fA-F]+`                                  |
-| float     | `[-+]?(\.[0-9]+\|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?` · `[-+]?(\.inf\|\.Inf\|\.INF)` · `\.nan\|\.NaN\|\.NAN` |
+| null      | as in §11.2 |
+| bool      | `yes` `Yes` `YES` `no` `No` `NO` `on` `On` `ON` `off` `Off` `OFF`, and as in §11.2 |
+| int       | `[-+]?0b[01_]+` · `[-+]?0[0-7_]+` (octal) · `[-+]?(0\|[1-9][0-9_]*)` · `[-+]?0x[0-9a-fA-F_]+` · `[-+]?[1-9][0-9_]*(:[0-5]?[0-9])+` |
+| float     | `[-+]?[0-9][0-9_]*\.[0-9_]*([eE][-+][0-9]+)?` · `\.[0-9][0-9_]*([eE][-+][0-9]+)?` · `[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+\.[0-9_]*` · `[-+]?(\.inf\|\.Inf\|\.INF)` · `\.nan\|\.NaN\|\.NAN` |
+| timestamp | `[0-9]{4}-[0-9]{2}-[0-9]{2}` · `[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}([Tt]\|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(\.[0-9]*)?([ \t]*(Z\|[-+][0-9]{1,2}(:[0-9]{2})?))?` |
+| merge     | `<<` |
+| value     | `=` |
 
-The table follows YAML 1.2.2 §10.3.2 exactly. As there, the rows are tried in
-order and the first match gives the core type: `1` is an int, not a float. YAML 1.1
-forms such as `yes`, `no`, `on`, `off`, `1_000` or `1:30` are **not** casts: the
-core schema already reads them as strings. `0777` **is** a cast: the core schema
-reads it as the integer 777 (and YAML 1.1 as octal 511).
+These are the patterns PyYAML uses. A scalar differs if its YAML 1.1 type is not its
+type under §11.2, or if it is an integer in both with another value (`0777`, but not
+`00`). So `yes`, `2026-12-22`, `1_000`, `0777`, `08`, `1e3`, `0o17` and `<<` are reported,
+and `8080`, `true` and `1.5` are not.
 
-The loaded value is the scalar's text as written: `42` loads as `"42"`, `0x1F` as
-`"0x1F"`, and the key `~:` as `"~"`.
+The record contains:
 
-### 11.3 Reporting casts on load
-
-A loader MUST make casts observable, in two ways:
-
-1. **Summary.** Once per load operation, if at least one cast occurred, the loader
-   MUST issue a single warning through the host language's warning mechanism. It
-   MUST be possible for the caller to filter the warning or turn it into an error.
-   (What conforms in a host language with no warning mechanism is open, [Q13].)
-2. **Detail.** For every cast, the loader MUST emit a diagnostic record (e.g. a log
-   record at an informational level) containing:
-   - the position of the scalar: 1-based line and column, columns counted in
-     Unicode code points (whether a leading byte order mark counts is open,
-     [Q12]);
-   - the original scalar text;
-   - the core type it would have had (bool, int or float; or null, for a key).
-
-Reporting MUST NOT change the loaded data.
+- the position of the scalar: 1-based line and column, columns counted in Unicode
+  code points (whether a leading byte order mark counts is open, [Q12]);
+- the scalar's text;
+- the type it has under YAML 1.1, and the type it loaded as.
 
 ### 11.4 Errors
 
@@ -687,12 +715,14 @@ Reporting MUST NOT change the loaded data.
 
 Surrogate pairs (§9.3 rule 4) are accepted for JSON compatibility, but a document
 that contains them is not read the same way by every YAML processor. Loaders
-therefore make them observable, as they do casts:
+therefore make them observable:
 
 1. **Summary.** Once per load operation, if at least one surrogate pair was
    combined, the loader MUST issue a single warning through the host language's
-   warning mechanism. The warning MUST be distinguishable from the cast warning
-   (§11.3), so a caller can filter or escalate either one alone.
+   warning mechanism. It MUST be possible for the caller to filter the warning or
+   turn it into an error. (What conforms in a host language with no warning
+   mechanism is open, [Q13].) The warning MUST be distinguishable from the cast
+   warning (§12.3), so a caller can filter or escalate either one alone.
 2. **Detail.** For every surrogate pair, the loader MUST emit a diagnostic record
    (e.g. a log record at an informational level) containing the 1-based line and
    column of the pair's first `\u`, the escape text as written, and the resulting
@@ -709,62 +739,59 @@ therefore make them observable, as they do casts:
 
 A dumper accepts these kinds of host-language value:
 
-| Kind      | Written as        | Cast? |
-|-----------|-------------------|-------|
-| string    | scalar            | no    |
-| integer   | scalar (§12.2)    | yes   |
-| float     | scalar (§12.2)    | yes   |
-| boolean   | scalar (§12.2)    | yes   |
-| null      | null (§12.5, §12.6) | no  |
-| mapping   | mapping           | no    |
-| sequence (including fixed-length tuples) | sequence | no |
+| Kind      | Written as                         |
+|-----------|------------------------------------|
+| string    | string (§12.4 rule 4)              |
+| integer   | integer (§12.2)                    |
+| float     | float (§12.2)                      |
+| boolean   | `true` or `false`                  |
+| null      | `null`                             |
+| mapping   | mapping                            |
+| sequence (including fixed-length tuples) | sequence |
 
 1. A dumper MUST refuse every other kind of value (decimal and arbitrary-precision
    numbers other than integers, dates and times, byte strings, sets, custom objects,
    ...) with an error. It MUST NOT convert them to strings implicitly.
-2. A mapping key MUST be a string, integer, float or boolean. A key of any other
-   kind MUST be refused with an error, including null (keys cannot be null, §3.1,
-   §9.5),
-   a mapping, a sequence or a tuple.
-3. Integer, float and boolean keys are cast to strings by exactly the rules for
-   values (§12.2), and reported as casts (§12.3): `{8080: x}` is written with the
-   key `8080`.
-4. If two keys of one mapping give the same string after casting (e.g. `1` and
-   `"1"`, `True` and `"true"`), the dumper MUST refuse the input
-   with an error naming the mapping's path and the colliding keys. It MUST NOT
-   drop or merge either entry.
+2. A mapping key MUST be a string, integer, float, boolean or, in the yays mode only,
+   null. A key of any other kind, including a mapping, a sequence or a tuple, and a
+   null key in the json mode, MUST be refused with an error.
+3. In the yays mode keys keep their types: the integer key `8080` is written `8080:`
+   and the string key `"8080"` is written `"8080":`. In the json mode, number
+   and boolean keys are cast (§12.6 rule 8).
+4. If two keys of one mapping would be the same key in the output (§3.2), the dumper
+   MUST refuse the input with an error naming the mapping's path and the colliding
+   keys. It MUST NOT drop or merge either entry. In the json mode `1` and `"1"`
+   collide, as do `true` and `"true"`.
 5. Whether subclasses or wrappers of accepted kinds are accepted is left to each
    implementation, and MUST be documented by it.
 6. Where a language's boolean type is also an integer type, a dumper MUST treat a
    boolean as a boolean.
 7. Input containing a reference cycle MUST be refused with an error.
 
-### 12.2 Casting rules
+### 12.2 Numbers
 
-| Input     | String written                                                        |
+| Input     | Text written, plain                                                   |
 |-----------|-----------------------------------------------------------------------|
 | integer   | Decimal digits, with a leading `-` if negative; no `+`, no leading zeros, no separators. |
-| boolean   | `true` or `false`                                                     |
-| float     | An implementation-defined decimal representation (§12.2.1). NaN is `nan`, infinities are `inf` and `-inf`. |
+| float     | An implementation-defined decimal representation (§12.2.1). In the yays mode, not a number is `.nan`, and the infinities are `.inf` and `-.inf`. |
 
 Notes:
 
 - `-0.0` SHOULD keep its sign (`-0.0`).
-- `nan`, `inf` and `-inf` are not core-schema floats (those are `.nan`, `.inf`,
-  `-.inf`), so they load back without being reported as casts, and a generic YAML
-  parser reads them as strings.
-- After dumping, the data no longer records the original type. Loading the output
-  gives the strings, not the original values.
-- Null values are not cast. They are written as null (§12.5 rule 3, §12.6 rule 3)
-  and load back as null.
+- A host with one type for all numbers writes a number with an integer value as an
+  integer and any other as a float. The value is kept; an integer-valued float loaded
+  from a document may come back as an integer.
+- JSON has no infinities and no not-a-number, so the json mode refuses them (§12.6
+  rule 3).
 
 #### 12.2.1 Float format
 
 The text written for a finite float is **implementation-defined**, within these
 limits:
 
-1. It MUST be a decimal number that the core schema would read as an integer or a
-   float (§11.2), e.g. `3.14`, `100.0`, `1e+100`, `-2.5E-3`. Implementations MUST
+1. It MUST be a decimal number that loads as a float, not an integer (§11.2), and it
+   SHOULD be a float in YAML 1.1 too (§11.3): `3.14`, `100.0`, `1.0e+100`,
+   `-2.5E-3`. In the json mode it MUST also be a JSON number. Implementations MUST
    document their format.
 2. **Minimum precision: IEEE 754 binary16 (f16).** If `x` is the value dumped and
    `d` the value of the written text, then `|d − x| ≤ 2⁻¹¹ · |x|`: the relative
@@ -772,30 +799,34 @@ limits:
    significant decimal digits always suffice.) This sets a floor on precision
    only, not on range: values outside binary16's range MUST keep their magnitude,
    never overflow to `inf` or underflow to `0`.
-3. A dumper SHOULD write the shortest text that converts back to exactly the same
-   value in the host's float type (e.g. Python's `repr()` for its binary64
-   `float`). A dumper that writes fewer digits than that MUST document it, and
-   SHOULD offer a way to get the exact form.
+3. A dumper SHOULD write the fewest significant digits that convert back to exactly the
+   same value in the host's float type, in a form that rule 1 allows (e.g. the digits
+   of Python's `repr()`, with `.0` added to `1e+100`). A dumper that writes fewer
+   digits than that MUST document it, and SHOULD offer a way to get the exact form.
 
 Consumers can therefore rely on at least binary16 precision from any YAYS dumper,
 and on the exact value from dumpers that follow rule 3.
 
-### 12.3 Reporting casts on dump
+### 12.3 Reporting casts
 
-A dumper MUST report casts as in §11.3, except that the detail record contains:
+A dumper that casts keys (§12.6 rule 8) MUST make the casts observable, in two ways:
 
-- the path of the value from the root (the mapping keys and sequence indexes that
-  lead to it), in a form that identifies it unambiguously; for a cast key, the path
-  of its mapping, and an indication that the key (not its value) was cast;
-- the original value or key;
-- its original type.
+1. **Summary.** Once per dump operation, if at least one key was cast, the dumper MUST
+   issue a single warning through the host language's warning mechanism. It MUST be
+   possible for the caller to filter the warning or turn it into an error. ([Q13]
+   applies here too.)
+2. **Detail.** For every cast key, the dumper MUST emit a diagnostic record (e.g. a
+   log record at an informational level) containing the path of its mapping from the
+   root (the mapping keys and sequence indexes that lead to it), in a form that
+   identifies it unambiguously; the original key; and its original type.
 
 ### 12.4 Output requirements (all modes)
 
 1. Output MUST be a YAYS document (and therefore valid YAML 1.2.2).
-2. Loading the output with a conforming loader MUST give the input data, with the
-   casts of §12.1 and §12.2 applied and mapping order aside (§3.3). In particular,
-   null values load back as null and strings load back as strings.
+2. Loading the output with a conforming loader MUST give the input data with the same
+   types, apart from mapping order (§3.3), the precision of floats (§12.2.1), and in
+   the json mode the casts of §12.6 rule 8. In particular, strings load back as
+   strings and numbers as numbers.
 3. Output MUST be UTF-8. In the json mode it MUST have LF line breaks and no byte
    order mark. In the yays mode it SHOULD have them too; the reason to differ that
    this rule has in view is writing a loaded document back as it was, CR LF line
@@ -804,14 +835,13 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    that way get is implementation-defined. Both forms are valid YAYS and YAML 1.2
    (§4.1, §4.3).
 4. A dumper MUST choose a scalar style that loads back as the exact string. A
-   string may be written plain only if it is a valid plain scalar in its position
-   (§9.1, §9.5) and does not load as null. So a dumper MUST quote (or, where §9.4
-   allows, write as a block scalar) strings that are empty or would load as null
-   (`null`, `Null`, `NULL`, `~`), have leading or trailing whitespace, start with
-   an indicator that §9.1 rule 2 does not allow there (`- x`, `#x`, `[x`), contain
-   `: ` or ` #`, end with `:`, contain line breaks (except in a scalar written
-   back as it was loaded, §12.5 rule 6), or would be read as a document marker. Whether keys that the core schema would type must be quoted is open
-   ([Q9]).
+   string, value or key, may be written plain only if it is a valid plain scalar in
+   its position (§9.1, §9.5) and loads as a string (§11.2). So a dumper MUST quote
+   (or, where §9.4 allows, write as a block scalar) strings that are empty, that
+   would load as another type (`null`, `~`, `true`, `42`, `3.14`), have leading or
+   trailing whitespace, start with an indicator that §9.1 rule 2 does not allow there
+   (`- x`, `#x`, `[x`), contain `: ` or ` #`, end with `:`, contain line breaks, or
+   would be read as a document marker.
 5. A dumper MUST escape, in double quotes, any character not allowed raw by §4.1
    or §4.2, including U+FEFF (a leading byte order mark under rule 3 aside).
 6. A dumper MUST refuse, with an error, a mapping key whose written form would
@@ -826,9 +856,15 @@ A dumper MUST report casts as in §11.3, except that the detail record contains:
    `\UHHHHHHHH` in a double-quoted scalar. Host strings that contain unpaired
    surrogates are not valid Unicode text and MUST be refused with an error.
 10. A dumper SHOULD prefer output that YAML 1.1 processors also read with the same
-    structure (§2.4). In particular, it SHOULD escape U+0085, U+2028 and U+2029
+    data (§2.4). In particular, it SHOULD escape U+0085, U+2028 and U+2029
     in double-quoted scalars (`\N`, `\L`, `\P`, or `\u0085`, `\u2028`, `\u2029`
-    in json mode), because YAML 1.1 treats them as line breaks.
+    in json mode), because YAML 1.1 treats them as line breaks, and it SHOULD quote
+    strings that are not strings in YAML 1.1 (`yes`, `2026-12-22`, `1_000`, §11.3).
+11. **Text kept as loaded.** A dumper that writes a loaded document back MAY keep the
+    source text of any node the caller did not change (`0x1F`, `+1`, `True`, `~`, `yes`,
+    a scalar on several lines), instead of the text that §12.1, §12.2, rules 4 and 10
+    and §12.5 give, if the text still loads as the same value and type. This applies
+    to the yays mode only.
 
 ### 12.5 The yays output mode
 
@@ -836,27 +872,14 @@ The yays mode writes conventional, hand-editable YAYS.
 
 1. Non-empty mappings and sequences SHOULD be written in block style unless the
    caller asks for flow style. Empty ones MUST be written as `{}` and `[]`.
-2. Scalars SHOULD be written plain where §12.4 rule 4 allows it, and quoted or as
-   block scalars otherwise.
-3. A null value is written as the plain scalar `null`.
-4. **Quoting typed-looking strings.** A dumper MUST offer an option, **off by
-   default**, that quotes every string the core schema would resolve to a boolean,
-   integer or float if it were written plain (the patterns of §11.2, e.g. `42`,
-   `3.14`, `true`). A dumper that writes a loaded document back keeping its text,
-   as in §12.4 rule 3 (a round trip that keeps comments), MAY have it on by default
-   there; it then quotes the strings it writes, not the text it keeps.
-   - Off (the default, except as above): such strings are written plain (`port: 8080`). YAYS loaders read them back
-     as the same strings and report them as casts (§11.2). Generic YAML processors
-     read them as typed values.
-   - On: they are quoted (`port: "8080"`). Every YAML 1.2 processor then reads them
-     as strings, and YAYS loaders do not report them as casts.
-   - Strings that would load as null (`""`, `"null"`, `"~"`, ...) are always
-     quoted (§12.4 rule 4), whatever this option says, so null and the empty string
-     stay distinct.
+2. Scalars SHOULD be written plain where §12.4 rule 4 allows it and rule 10 does not
+   ask for quotes, and quoted or as block scalars otherwise.
+3. Null is written as the plain scalar `null`.
+4. Reserved. (It was an option to quote strings that look typed; §12.4 rule 4 now
+   requires the quotes.)
 5. A dumper SHOULD NOT write a trailing `,` in flow collections.
-6. A dumper SHOULD NOT write a plain or quoted scalar on several lines (§9.6),
-   except that a dumper writing a loaded document back (§12.4 rule 3) MAY keep the
-   ones it was loaded with.
+6. A dumper SHOULD NOT write a plain or quoted scalar on several lines (§9.6), except
+   one it keeps as loaded (§12.4 rule 11).
 
 ### 12.6 The json mode
 
@@ -865,10 +888,9 @@ The json mode writes a document that is both a YAYS document and a JSON text
 
 1. Output MUST be a JSON text as defined by RFC 8259, and MUST satisfy §12.4.
 2. Every mapping is written as a JSON object and every sequence as a JSON array.
-3. A null value is written as JSON `null`. Every other scalar, including every
-   key, is written as a JSON string (double-quoted). Casts still apply (§12.1,
-   §12.2): an integer `8080` is written `"8080"`, a boolean `"true"`. JSON numbers,
-   `true` and `false` are never written.
+3. Null, booleans, integers and floats are written as JSON `null`, `true`, `false` and
+   numbers, and strings as JSON strings (double-quoted). An infinity or a
+   not-a-number, value or key, MUST be refused with an error, since JSON has none.
 4. Only escapes that JSON and YAML share are used: `\"`, `\\`, `\/`, `\b`, `\f`,
    `\n`, `\r`, `\t` and `\uHHHH`. Characters U+0000–U+001F, U+007F–U+0084,
    U+0086–U+009F, U+FEFF, U+FFFE and U+FFFF MUST be escaped with `\uHHHH` (or
@@ -879,6 +901,10 @@ The json mode writes a document that is both a YAYS document and a JSON text
 6. No trailing commas, comments, document markers or block scalars are written.
 7. Whitespace between tokens (compact or indented layout) is implementation-defined
    and MAY be chosen by the caller. Indentation MUST use spaces.
+8. **Casts.** JSON keys are strings. A number or boolean key is written as the string
+   of the text the value would have (`"8080"`, `"1.5"`, `"true"`), and reported
+   (§12.3). A null key is refused (§12.1 rule 2). Keys that collide after casting are
+   an error (§12.1 rule 4).
 
 ---
 
@@ -892,21 +918,26 @@ rules.
 
 ### 13.2 Conforming loaders
 
-A conforming loader accepts every conforming document, produces the data §11.1
-describes, reports casts and surrogate pairs as §11.3 and §11.5 describe, and
-rejects every non-conforming document as §11.4 describes.
+A conforming loader accepts every conforming document within its limits (§13.4),
+produces the data §11.1 describes, reports YAML 1.1 differences and surrogate pairs
+as §11.3 and §11.5 describe, and rejects every non-conforming document as §11.4 describes.
 
 ### 13.3 Conforming dumpers
 
-A conforming dumper accepts and refuses input as §12.1 describes, casts as §12.2
-describes, reports casts as §12.3 describes, and only produces output that meets
-§12.4–§12.6.
+A conforming dumper accepts and refuses input as §12.1 describes, writes numbers as
+§12.2 describes, reports casts as §12.3 describes, and only produces output that
+meets §12.4–§12.6.
 
 ### 13.4 Limits
 
 A processor MAY limit document size, nesting depth, key count and scalar length.
 It MUST document its limits and MUST report exceeding one as an error, never by
 truncating or dropping data.
+
+The host's types are limits too: an integer the host cannot hold exactly, a finite
+number too large for its float type, and two different keys its mapping type cannot
+hold at once (§3.2 rule 4) are errors. Rounding a float to the nearest host value is
+not (§11.2).
 
 ---
 
@@ -1070,21 +1101,21 @@ tracked under "Decisions needed" in `yays-project/yays-spec/TODO.md`.
 | ID   | Question | Provisional answer |
 |------|----------|--------------------|
 | Q6   | Media type: register a dedicated one, or use YAML's `application/yaml` (RFC 9512)? (The file extension is decided: §14.1.) | None. |
-| Q9   | Keys that are different strings but equal under the core schema (`1:` and `01:`, `true:` and `True:`, `null:` and `~:`) are duplicates to a generic YAML processor (§2.2, §2.4), and PyYAML keeps only the last entry. Accept them as distinct keys and document the difference, reject such documents, or have dumpers quote keys the core schema would type (including null-like keys, §12.4 rule 4)? | Loaders accept them as distinct keys. None for dumpers. |
 | Q10  | Raw U+007F, C1 controls other than U+0085, U+FEFF, U+FFFE and U+FFFF inside quoted scalars: YAML 1.2 allows them there for JSON compatibility (`nb-json`, §Y5.1, §Y5.2), and JSON allows them in strings. PyYAML and libyaml reject all of them except U+FEFF. Keep rejecting them (§4.1, §4.2), or allow them inside quoted scalars? | Rejected. |
 | Q11  | `\U` escapes above U+10FFFF (§9.3 rule 5): an error, or something else? | An error (§11.4). |
 | Q12  | Positions (§11.3, §11.4, §11.5): does a leading byte order mark count towards the columns of line 1? | No: the first character after it is column 1. |
-| Q13  | Host languages with no warning mechanism (Rust, Go, ...): what satisfies the summary warning of §11.3 rule 1 and §11.5 rule 1? | The closest idiom, such as diagnostics returned with the data or a handler supplied by the caller, that the caller can filter or turn into an error. |
+| Q13  | Host languages with no warning mechanism (Rust, Go, ...): what satisfies the summary warning of §11.5 rule 1 and §12.3 rule 1? | The closest idiom, such as diagnostics returned with the data or a handler supplied by the caller, that the caller can filter or turn into an error. |
 | Q14  | Tabs after the indentation of a line that holds a block mapping or sequence value written as a flow node on a following line (`key:`, then a line of two spaces, a tab and `value`). YAML 1.2 allows them (`s-flow-line-prefix`, §Y6.3, via `s-l+flow-in-block`, §Y8.2.3), §4.4 permits tabs "as separation whitespace where YAML allows them", but §7.2 rule 5 and Appendix A (`s-indent(>m)`) admit only spaces before the node. A scalar's continuation lines do permit them (§9.6 rule 2). Permit or reject? | Rejected (§4.4). |
 
 Decided questions (IDs are not reused):
 
 - **Q1** Empty documents: an error (§6.5). Decided in 0.1.
-- **Q2** Quoting typed-looking strings on dump: a yays-mode option, off by default
-  (a dumper writing a loaded document back MAY default it on);
-  always quoted in json mode (§12.5 rule 4, §12.6). Decided in 0.1.
-- **Q3** Non-string keys on dump: cast like values; collisions after casting are
-  errors (§12.1 rules 2–4). Decided in 0.1.
+- **Q2** Strings that look typed, on dump: always quoted (§12.4 rule 4). Decided in
+  0.1 as an option, off by default; superseded 2026-12-22, when plain scalars got
+  types.
+- **Q3** Non-string keys on dump: written with their types in the yays mode, numbers and
+  booleans cast in the json mode, null refused there; collisions are errors (§12.1 rules 2–4, §12.6 rule 8). Decided in 0.1
+  as cast in both modes; changed 2026-12-22.
 - **Q4** Float format on dump: implementation-defined, with at least binary16
   precision; SHOULD round-trip the host type exactly (§12.2.1). Decided in 0.1.
 - **Q5** Surrogate escapes: loaders combine valid `\u` pairs, report each one and
@@ -1092,5 +1123,9 @@ Decided questions (IDs are not reused):
   surrogate escapes (§9.3 rule 4, §11.5, §12.4 rule 9). Decided in 0.1.
 - **Q7** Directives: none are permitted, including `%YAML 1.2` (§6.3). Decided in
   0.1.
-- **Q8** Plain keys the core schema would type (`200:`, `true:`, `null:`):
-  permitted, loaded as strings and reported as casts (§9.5 rule 4). Decided in 0.1.
+- **Q8** Plain keys the core schema types (`200:`, `true:`, `null:`): permitted, and
+  loaded with their types (§9.5 rule 4). Decided in 0.1 as loaded as strings and
+  reported; changed 2026-12-22.
+- **Q9** Keys equal under the core schema (`1:` and `01:`, `true:` and `True:`,
+  `null:` and `~:`): duplicates, an error (§3.2 rule 2). Decided 2026-12-22, with
+  typed keys.

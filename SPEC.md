@@ -1,6 +1,6 @@
 # YAYS Specification
 
-**Version:** 0.1 (draft) · **Date:** 2026-11-20 · **Status:** working draft, not stable
+**Version:** 0.1 (draft) · **Date:** 2026-12-22 · **Status:** working draft, not stable
 
 > YAYS stands for "YAYS: A YAML Subset" and is pronounced *yays*, like "days".
 > This document is the source of truth for every YAYS implementation. Rationale for the choices made here is in
@@ -120,7 +120,8 @@ scalars. YAYS excludes items 2 and 3 because common YAML processors reject them
 - **YAML 1.2 processors** that use the core schema read YAYS documents as the same
   data, except as noted here. Some add YAML 1.1 types to it (dates, `1_000`,
   `0b101`). Documents with `\u` surrogate pairs may be rejected or read differently
-  (§11.5).
+  (§11.5). Some count a root block scalar's indentation indicator as YAML 1.1
+  processors do (below).
 - **YAML 1.1 processors** (PyYAML, libyaml-based tools) also read YAYS documents,
   with these known differences:
   - YAML 1.1 types more plain scalars (`yes`, `no`, `on`, `off`, `1_000`, `1:30`,
@@ -138,6 +139,13 @@ scalars. YAYS excludes items 2 and 3 because common YAML processors reject them
     scalar with too little indentation, and a tab in the indentation of a blank line.
     And they reject a tab after the indentation of a plain scalar's continuation line
     (§9.6 rule 2).
+  - In flow collections, some end a plain scalar at any `?`, some read a leading `?`
+    as an explicit key (`[?x]`), and some reject a plain scalar that starts with `:`.
+  - For a block scalar that is the root node, they count the indentation indicator
+    from 0, where YAML 1.2 and YAYS count it from −1 (§9.4 rule 4): `|1` with the
+    content line ` x` (one space) is `" x\n"` in YAYS and `"x\n"` there. They also
+    reject a root block scalar, with or without an indicator, whose content starts in
+    the first column.
 
   Dumpers avoid these differences where they can (§12.4 rule 10).
 - **JSON** texts are YAYS documents except in the cases listed in §2.3.

@@ -644,9 +644,11 @@ for both integers and floats.
 
 A loader MAY offer an option, off by default, that returns every scalar as a string
 with the text it was written with (after quote removal, escapes and folding), null
-included (as PyYAML's `BaseLoader` does). With it, the loader MUST accept and reject
-the same documents, except that keys that become the same string (`1` and `"1"`) are
-an error under §3.2 rule 4, and it reports nothing under §11.3.
+included (as PyYAML's `BaseLoader` does). With it, the loader still MUST reject every
+document that is not a YAYS document, duplicate keys by type and value included (`1` and
+`01`, §3.2 rule 2). Two different keys that become the same string (`1` and `"1"`) are an
+error too, since the result cannot hold both (§3.2 rule 4). Nothing is reported under
+§11.3.
 
 ### 11.2 Types of plain scalars
 

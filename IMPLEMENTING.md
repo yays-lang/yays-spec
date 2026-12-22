@@ -126,7 +126,9 @@ string cannot break the round-trip property for scalars.
   with `- `, `? `, `&` or `[` and is still text. A continuation line with `: ` is an
   error, best reported as a mapping where none may start. An unclosed quote now
   runs to the end of the document, or to a line indented too little: report the
-  position of the opening quote as well.
+  position of the opening quote as well. Do not strip a line's end before looking
+  for its `\`: `\` then a space is an escaped space, not an escaped line break. A tab
+  in the indentation of a blank line is an error that common libraries miss.
 - **Keys are always strings.** A plain `null:` or `~:` key is the string, reported
   as a cast; a plain `null` value is null (§2.2, §9.5 rule 4).
 - **Duplicate keys** are compared as strings after escape processing: `1:` and

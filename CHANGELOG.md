@@ -10,6 +10,9 @@ as a whole; the commit history records how it changed while being written.
 
 ### Changed
 
+- Plain, single-quoted and double-quoted values may continue on more lines, folded
+  as in YAML; keys may not (§9.1–§9.3, §9.5, §9.6). Dumpers should not write them
+  (§12.5 rule 6).
 - A dumper that writes a loaded document back may quote typed-looking strings by
   default (§12.5 rule 4).
 - LF line breaks and no byte order mark are required of json-mode output; yays-mode

@@ -140,7 +140,9 @@ scalars. YAYS excludes items 2 and 3 because common YAML processors reject them
   - Syntax is handled differently in places: some YAML 1.1 processors reject
     tabs after the indentation inside flow collections, or a tab after `:` or `-`
     in block collections, and they accept a closing bracket at the parent's
-    indentation, which YAML 1.2 rejects.
+    indentation, which YAML 1.2 rejects. They also accept a continuation line of a
+    quoted scalar with too little indentation, which YAML 1.2 rejects, and reject a
+    tab after the indentation of a plain scalar's continuation line (§9.6 rule 2).
 
   Dumpers avoid these differences where they can (§12.4 rule 10).
 - **JSON** texts are YAYS documents except in the cases listed in §2.3.
@@ -420,8 +422,8 @@ is written.
 
 ### 9.1 Plain scalars
 
-1. A plain scalar MUST be on a single line. Multi-line plain scalars (§Y7.3.3) are
-   not permitted.
+1. A plain scalar that is a value or a sequence item MAY continue on the following
+   lines (§9.6). A plain key MUST be on a single line (§9.5).
 2. It MUST NOT start with an indicator character (`-` `?` `:` `,` `[` `]` `{` `}`
    `#` `&` `*` `!` `|` `>` `'` `"` `%` `@` `` ` ``), except that `-`, `?` and `:`
    MAY start it when followed by a non-whitespace character that is allowed in a
@@ -441,7 +443,8 @@ version: 1.2.3
 
 ### 9.2 Single-quoted scalars
 
-1. A single-quoted scalar MUST be on a single line.
+1. A single-quoted scalar that is a value or a sequence item MAY continue on the
+   following lines (§9.6). A key MUST be on a single line (§9.5).
 2. Inside the quotes, `''` stands for one `'`. There are no other escapes; `\` is an
    ordinary character.
 
@@ -452,10 +455,12 @@ version: 1.2.3
 
 ### 9.3 Double-quoted scalars
 
-1. A double-quoted scalar MUST be on a single line. Line folding and escaped line
-   breaks inside double quotes (§Y7.3.1) are not permitted.
+1. A double-quoted scalar that is a value or a sequence item MAY continue on the
+   following lines, with escaped line breaks (§9.6 rule 5). A key MUST be on a single
+   line (§9.5).
 2. Escape sequences have the meaning YAML gives them (§Y5.7). All of YAML's
-   single-line escapes are permitted:
+   escapes are permitted; a `\` at the end of a line is the subject of §9.6 rule 5,
+   and the others are:
 
    | Escape        | Code point        | Escape       | Code point |
    |---------------|-------------------|--------------|------------|
@@ -470,7 +475,7 @@ version: 1.2.3
    | `\e`          | U+001B            | `\uHHHH`     | 16-bit     |
    | `\` SPACE     | U+0020            | `\UHHHHHHHH` | 32-bit     |
 
-3. Any other character after `\` is an error.
+3. Any other character after `\` in the same line is an error.
 4. **Surrogate escapes.** YAML 1.2.2 does not say what a `\u` escape in the
    surrogate range (U+D800–U+DFFF) means. YAYS follows JSON:
    - A `\u` escape for a high surrogate (U+D800–U+DBFF) immediately followed by a
@@ -507,7 +512,8 @@ folded: >-
 
 ### 9.5 Keys
 
-1. A key MUST be a plain, single-quoted or double-quoted scalar on a single line.
+1. A key MUST be a plain, single-quoted or double-quoted scalar on a single line,
+   in flow mappings too (where YAML allows several lines).
    Block scalars and flow collections MUST NOT be used as keys.
 2. The key, from its first character up to and including any whitespace before the
    `:`, MUST NOT be longer than 1024 Unicode characters. This is YAML's limit on
@@ -518,6 +524,47 @@ folded: >-
    resolve to a non-string type (`200:`, `true:`, `null:`, `~:`) is loaded as a
    string (`"200"`, `"true"`, `"null"`, `"~"`) and reported as a cast (§11.2).
    Such keys are permitted.
+
+### 9.6 Scalars on several lines
+
+```yaml
+plain: a long sentence that
+  continues here            # a long sentence that continues here
+quoted: 'first paragraph
+
+  second paragraph'         # a line break between the paragraphs
+escaped: "no space be\
+  tween"                    # no space between
+```
+
+A plain, single-quoted or double-quoted scalar outside a key may be written on
+several lines. Its line breaks are folded exactly as YAML folds them (§Y6.5, §Y7.3):
+
+1. **Folding.** The whitespace around each line break is dropped. A single line
+   break becomes one space; a line break followed by *k* blank lines becomes *k*
+   line feeds. All other whitespace inside quotes is kept.
+2. **Indentation.** Each continuation line that is not blank MUST be indented at
+   least one space more than the block collection that contains the scalar, as for
+   flow collections (§8.3 rule 2). At the root, any indentation (including none) is
+   allowed. Whitespace after the required indentation, tabs included, is dropped.
+3. **Where a plain scalar ends.** A plain scalar continues on the next line that is
+   not blank if that line is indented as rule 2 requires, is not a document marker
+   (§6.2) and does not begin with a comment, or, inside a flow collection, with `,`
+   `[` `]` `{` or `}`. A continuation line MAY begin with any other character, even
+   one that could not start a plain scalar: `a: b`, then `  - c`, is the string
+   `b - c`. §9.1 rules 3–5 apply to every line, so a continuation line that contains
+   `: ` is an error, as in YAML. Blank lines after the last line are not part of it.
+4. **Comments.** A comment ends a plain scalar, and nothing may continue it after
+   the comment. Inside quotes, `#` is content on every line.
+5. **Escaped line breaks.** In a double-quoted scalar, a `\` at the end of a line
+   joins the next line without a space. Whitespace before the `\` is kept, and
+   whitespace at the start of the next line is dropped; a `\` before a space or tab
+   there keeps the rest of the line's whitespace. Blank lines after an escaped line
+   break each give a line feed.
+6. **Document markers.** A line inside a quoted scalar MUST NOT be a document marker
+   (§6.2 rule 4), as in YAML.
+7. The scalar is a string: text that contains a space or a line feed matches none of
+   the patterns of §11.2. (`a: null`, then `  x`, is the string `null x`.)
 
 ---
 
@@ -544,7 +591,7 @@ A document that uses any of these is not a YAYS document. Loaders MUST reject it
 | Keys longer than 1024 characters in flow mappings | §Y7.4.2 | §9.5  |
 | A line break between a flow mapping key and its `:` | §Y7.4.2 | §8.2 |
 | Duplicate keys (already invalid YAML)       | §Y3.2.1.1   | §3.2      |
-| Multi-line plain, single- or double-quoted scalars | §Y7.3 | §9.1–§9.3 |
+| Keys on several lines in flow mappings      | §Y7.4.2     | §9.5      |
 | `\u` escapes for lone surrogates (undefined in YAML) | §Y5.7 | §9.3 |
 | Block scalars that start on the line after their key or `-` | §Y8.2.3 | §9.4 |
 | Flow single-pair entries (`[a: b]`)         | §Y7.4.2     | §8.1      |
@@ -799,6 +846,9 @@ The yays mode writes conventional, hand-editable YAYS.
      quoted (§12.4 rule 4), whatever this option says, so null and the empty string
      stay distinct.
 5. A dumper SHOULD NOT write a trailing `,` in flow collections.
+6. A dumper SHOULD NOT write a plain or quoted scalar on several lines (§9.6). It
+   writes text with line breaks as a block scalar or with escapes. A document
+   written back keeping its text (§12.4 rule 3) keeps such scalars as they are.
 
 ### 12.6 The json mode
 
@@ -950,8 +1000,8 @@ next-line-value(m, seq) ::= block-mapping(m) | block-sequence(m)
 
 ```ebnf
 flow-node(n)     ::= flow-sequence(n) | flow-mapping(n)
-                   | double-quoted | single-quoted | plain(flow-or-block)
-                   /* plain(block) outside any flow collection, plain(flow) inside one */
+                   | double-multi(n) | single-multi(n) | plain-multi(n, flow-or-block)
+                   /* c is block outside any flow collection, flow inside one */
 flow-sequence(n) ::= "[" sep(n)* ( flow-node(n) sep(n)* ( "," sep(n)* flow-node(n) sep(n)* )*
                        ( "," sep(n)* )? )? "]"                /* optional trailing "," */
 flow-mapping(n)  ::= "{" sep(n)* ( flow-pair(n) sep(n)* ( "," sep(n)* flow-pair(n) sep(n)* )*
@@ -968,6 +1018,16 @@ sep(n)           ::= s-white
 
 ```ebnf
 implicit-key     ::= plain(block-key) | single-quoted | double-quoted
+
+/* Values and sequence items may continue on more lines (§9.6). n is the indentation
+   of the enclosing block node; at the root, n+1 = 0. */
+s-fold(n)        ::= s-white* b-break ( s-white* b-break )* s-indent(n+1) s-white*
+                   /* the line it leads to is not a document marker */
+plain-multi(n,c) ::= plain(c) ( s-fold(n) plain-char(c) ( s-white* plain-char(c) )* )*
+                   /* a "#" that starts a line is a comment, not a plain-char */
+single-multi(n)  ::= "'" ( nb-char - "'" | "''" | s-fold(n) )* "'"
+double-multi(n)  ::= '"' ( nb-char - '"' - "\" | escape | s-fold(n)
+                         | "\" b-break ( s-white* b-break )* s-indent(n+1) s-white* )* '"'
 
 plain(c)         ::= plain-first(c) ( s-white* plain-char(c) )*
 plain-first(c)   ::= ( ns-char - c-indicator )

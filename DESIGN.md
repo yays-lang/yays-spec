@@ -207,12 +207,27 @@ unambiguous. In flow style, `{a}` and `{a: }` are YAML idioms no JSON user would
 write, and they make the flow grammar larger. Empty values load as null, as in
 YAML; in flow style, write `null`.
 
-### Single-line scalars, except block scalars (§9)
+### Values may be on several lines, keys may not (§9.5, §9.6)
 
-Multi-line plain and quoted scalars fold line breaks according to rules few users
-know, and they make indentation errors hard to spot. Multi-line text uses a block
-scalar (`|` or `>`), which states its folding explicitly, or escapes in a
-double-quoted string. This also matches JSON, whose strings are single-line.
+Loaders read plain and quoted values that continue on more lines, folded as YAML
+folds them; dumpers do not write them.
+
+The first draft refused them: they fold line breaks by rules few users know, they
+hide indentation errors, and JSON's strings are on one line. The owner reversed that
+on 2026-12-22 ("lets spec fixes for the long lines and multilines"), because the
+tools people move from write them unasked. PyYAML and ruamel.yaml wrap every string
+longer than about 80 columns, and PyYAML writes a string with line breaks as a
+single-quoted scalar on several lines, so a file whose data was plain strings was
+refused only because a program had saved it. Of 9,563 YAML files on one developer's
+machine, 876 were refused, about 560 of them for this.
+
+- *Cost:* folding, in every loader, and a forgotten quote is found later in the
+  file. Dumpers still write one line or a block scalar, whose folding is explicit.
+- *Alternatives:* a converter for existing files (another step in a migration that
+  should be a changed import, repeated each time the other tool saves the file);
+  quoted scalars only (PyYAML and ruamel.yaml wrap plain ones too).
+- Keys stay on one line. YAML requires it in block mappings, and no common tool
+  writes flow mapping keys on several.
 
 ### Keys are single-line scalars (§9.5)
 

@@ -24,8 +24,8 @@ Appendix B.
    Line breaks are LF or CRLF; a CR not followed by LF is an error (§4.3). Track
    the position of everything from here on (see [Positions](#positions)).
 3. **Parse.** Recognize the restricted YAML grammar: document markers (§6.2),
-   block collections by indentation (§7), flow collections (§8), single-line
-   scalars and block scalars (§9). Appendix A summarizes the grammar. Decode
+   block collections by indentation (§7), flow collections (§8), and
+   scalars (§9), which may continue on more lines (§9.6). Appendix A summarizes the grammar. Decode
    escapes in double-quoted scalars here, including surrogate pairs (§9.3), since
    this is where their position is known. Recognize the constructs YAYS excludes
    (anchors, tags, `?` keys, directives, ...) so errors can name them; the table
@@ -122,6 +122,11 @@ string cannot break the round-trip property for scalars.
 - **Core-schema patterns match the whole scalar, in order** (§11.2): null, bool,
   int, float; `1` is an int, not a float. `0777`, `+1`, `.5`, `1e3` and `.inf` are
   casts. `yes`, `1_000` and `0b101` are not.
+- **Scalars on several lines** (§9.6): a plain scalar's continuation line may begin
+  with `- `, `? `, `&` or `[` and is still text. A continuation line with `: ` is an
+  error, best reported as a mapping where none may start. An unclosed quote now
+  runs to the end of the document, or to a line indented too little: report the
+  position of the opening quote as well.
 - **Keys are always strings.** A plain `null:` or `~:` key is the string, reported
   as a cast; a plain `null` value is null (§2.2, §9.5 rule 4).
 - **Duplicate keys** are compared as strings after escape processing: `1:` and

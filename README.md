@@ -6,8 +6,10 @@ subset of YAML 1.2 that lines up with JSON, plus end-of-line comments.
 ```yaml
 # Comments are allowed, and carry no data.
 name: example
-port: 8080            # loads as the string "8080"
-enabled: true         # loads as the string "true"
+port: 8080            # an integer
+version: "1.10"       # a string: anything quoted is
+enabled: true         # a boolean
+country: no           # a string: YAML 1.2 has no yes/no booleans
 tags: [web, api]
 servers:
   - host: alpha.example.com
@@ -18,15 +20,14 @@ notes: |
 ```
 
 - **Every YAYS document is a valid YAML 1.2 document.** YAYS adds no syntax.
-- **The data model is JSON's**: mappings, sequences, strings and null. No anchors,
-  aliases, tags, multiple documents or complex keys.
-- **Every scalar loads as a string, except null.** `8080`, `3.14` and `true` load
-  as `"8080"`, `"3.14"` and `"true"`; `null` (or an empty value) loads as null,
-  distinct from `""`. Converting values is the application's job. A generic YAML
-  parser sees the same structure and nulls, but typed numbers and booleans.
-- **Casts are reported.** When a value would have been a number or boolean in
-  YAML (on load), or is one in the input (on dump), the processor warns once per
-  call and logs every cast.
+- **The data model is JSON's**: mappings, sequences, strings, numbers, booleans and
+  null. No anchors, aliases, tags, multiple documents or complex keys.
+- **Plain scalars have YAML 1.2's core types.** `8080`, `3.14`, `true` and `null` load
+  as a number, a float, a boolean and null, as keys too; everything else is a string.
+  Data dumped and loaded again has the same types.
+- **Differences are reported.** A loader logs every scalar that YAML 1.1 tools read
+  differently (`yes`, `0777`, dates). A dumper warns when JSON output turns a key
+  that is not a string into one.
 - **Anything outside the subset is an error**, reported with its position.
 
 ## Documents

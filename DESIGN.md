@@ -17,13 +17,16 @@ JSON's data model, and drops the rest.
 
 1. **A strict subset of YAML 1.2.** Every YAYS document is a valid YAML 1.2
    document, so existing editors, linters and parsers keep working.
-2. **JSON's data model.** Mappings, sequences, strings and null. Nothing a JSON
-   document could not hold, apart from comments.
-3. **No type guessing.** Every scalar loads as a string, except an explicit or empty
-   null. The document never decides whether `0755`, `1e3`, `no` or `2026-11-20` is
-   a number, boolean or date.
-4. **Loud casts.** Whenever a value changes type, on load or dump, the caller is
-   told: once per call as a warning, and per value in the log.
+2. **JSON's data model.** Mappings, sequences, strings, numbers, booleans and null.
+   Beyond JSON there are only comments, typed keys, integers and floats as two types,
+   and the floats JSON cannot write (§2.3).
+3. **One small set of types.** Plain scalars have YAML 1.2's core types and no others:
+   `no` and `2026-11-20` are strings in every YAYS document. What YAML 1.1 readers
+   see differently is logged.
+4. **What goes in comes out.** Data dumped and loaded again has the same types. Where
+   the output cannot hold a type (JSON's keys), the caller is told: once per call as
+   a warning, and per key in the log. (Float precision has a floor, not a guarantee:
+   see "Float text" below.)
 5. **Strict errors.** Input outside the subset is rejected with a position, never
    accepted or reinterpreted.
 6. **Easy to implement.** A conforming loader should be a small, auditable piece of
@@ -33,8 +36,8 @@ JSON's data model, and drops the rest.
 ## Non-goals
 
 - Representing every YAML document. YAML features outside the subset are errors.
-- Round-tripping types. YAYS stores strings; the application decides what they
-  mean.
+- Types beyond JSON's. Dates and the rest are strings, and a decimal that needs its
+  exact digits must be quoted; the application decides what they mean.
 - Preserving formatting or comments through load and dump. Implementations may
   offer it; the spec does not require it.
 - A new syntax. If YAML 1.2 can't express something, YAYS can't either.
@@ -65,123 +68,147 @@ registries and GitHub when it was chosen (2026-11-20).
 
 ## Key decisions
 
-### Scalars are strings, apart from null (§2.2, §11)
+### Plain scalars have the core schema's types (§2.2, §11)
 
-YAML's type resolution depends on the schema and the YAML version, and the same
-document gives different data in different parsers (the "Norway problem": `NO` is
-`false` in YAML 1.1). YAYS removes resolution for booleans and numbers: those
-scalars are strings.
+`8080` loads as an integer, `false` as a boolean, `1.5` as a float, and `null` as
+null; anything quoted is a string. This is YAML 1.2's core schema, unchanged, so
+every YAML 1.2 tool reads the same data from a YAYS file, and the types JSON has
+survive.
 
-This is legitimate YAML. YAML 1.2 lets an application choose its schema, and
-YAYS's is the core schema without its boolean, integer and float types. A YAML
-processor using the core schema sees the same structure and the same nulls, with
-some other scalars typed.
+The first draft loaded every scalar but null as a string, and reported the numbers
+and booleans as casts. Its aim was that the document never decides a type. The owner
+reversed it on 2026-12-22 ("Load real types"), on the evidence of a program moved from
+PyYAML by changing its import. Code that needs a number raised an error, but other
+code ran and was wrong: `if config["debug"]` was true for `debug: false`,
+`config["port"] == 8080` was false, and `config["max"] > config["min"]` compared text.
+The one warning per load named only the first such value, and nothing at the wrong
+line. A format whose purpose is predictable data cannot make the most common change to
+it a silent one.
 
-The cost is that callers convert values themselves. Casts are reported (§11.3) so
-that a scalar a YAML user would expect to be a number is never silently a string
-without the caller being able to find out.
+- *Cost:* the text of a number is not part of the data: `version: 1.10` is the float
+  1.1, as in every YAML tool, and must be quoted to stay `1.10`. A loader needs number
+  parsing, and hosts differ in their number types.
+- *Alternatives:* refusing typed plain values unless the caller allows them (loud and
+  simple, but every file with an unquoted number, and most JSON, would need the
+  option); strings that raise when used as a number or in a condition (keeps files
+  loading, but `is False` and lookups in a set still fail silently, and each language
+  would need its own trick).
+
+A loader may still offer every scalar as its text, as an option (§11.1), because
+PyYAML and ruamel.yaml have one (`BaseLoader`) and programs that chose it want strings.
+It is not the default, so nobody gets it unasked.
+
+### A number the host cannot hold is an error (§11.2, §13.4)
+
+`1e999` is an error where the float type is binary64, and so is an integer too large
+for a host with fixed-size integers. PyYAML and Python's `json` load `1e999` as
+infinity, a different value from the one written, with no report, and it could not
+then be written as JSON. A document that means infinity says `.inf`.
+
+- *Cost:* a file those libraries accept is refused; none was found among the JSON and
+  YAML files this was tried on.
+- *Alternatives:* infinity, as they do (silent); infinity with a warning (a third kind
+  of report for a rare case); rounding is still allowed, since almost no decimal has an
+  exact binary float.
 
 ### Null is kept (§2.2, §3.1, §12)
 
-Null is the one non-string scalar YAYS keeps, so that "no value" and "the empty
-string" stay different values. Without it, a dumped `None` and a dumped `""`
-would load back identically, losing information callers routinely depend on
-(optional settings, cleared fields). Null is also unambiguous in a way numbers
-and booleans are not: JSON, YAML 1.1 and the YAML 1.2 core schema all agree that
-`null` (and in YAML, `~` and an empty value) is null, and the host type is
-obvious in every language. Loading it involves no guessing about precision or
-format.
+Null keeps "no value" and "the empty string" different values. Without it, a dumped
+`None` and a dumped `""` would load back identically, losing information callers
+routinely depend on (optional settings, cleared fields). JSON, YAML 1.1 and the core
+schema agree on it.
 
-Keys stay strings: a null key is not representable in JSON. A null key on dump
-is refused rather than cast. Casting it to `"null"` would turn "no key" into a
-real string key and could collide with one, and a null key in host data is far
-more often a bug than an intent.
+### YAML 1.1 forms are strings, and logged (§11.3)
 
-### Casts on load use the YAML 1.2 core schema (§11.2)
+`yes`, `no`, `on`, `off`, dates, `1_000` and `1:30` are strings in YAML 1.2, so they
+are in YAYS: typing them would bring back the "Norway problem", where the country
+`NO` is false. But a program that moves from a YAML 1.1 library sees them change
+(`legacy: no` was false and becomes a non-empty string), and with no report it could
+not find out. So a loader logs each one, and also the numbers the two versions read
+differently (`0777`, `08`, `1e3`).
 
-A cast is defined against the YAML 1.2 core schema, not YAML 1.1, because YAYS is a
-YAML 1.2 subset. So `yes` and `on` are not reported, while `true` and `42`
-are. Reporting the YAML 1.1 forms too was considered and rejected: they are strings
-in YAML 1.2, and reporting them would make the definition depend on two versions.
+The log is informational and there is no warning (the owner, 2026-12-22: "Keep as
+strings", "log at info"): the data is right, and `country: no` is not a mistake. The
+first draft rejected such reports because they make a definition depend on two
+versions; now only a report depends on YAML 1.1, never the data.
 
-### Dumping casts to strings, with fixed rules (§12)
-
-The dumper accepts the JSON-shaped types of the host language and converts
-numbers and booleans deterministically: integers as plain decimal, booleans as
-`true`/`false`, floats as a decimal (see below). Null is written as `null`.
-Everything else is refused, the same way PyYAML's `safe_dump` refuses unknown
-types, because a silent `str()` would hide mistakes.
+- *Cost:* a second table of patterns in every loader.
+- *Alternatives:* typing `yes` and `no` (the Norway problem, and not YAML 1.2);
+  counting them as casts with a warning (noise for every file with a date); reporting
+  only the boolean words (dates and octal numbers would still change unseen).
 
 ### Float text is implementation-defined, with an f16 floor (§12.2.1)
 
-Languages format floats differently (`1e+100` in Python, `1e100` in Rust; `100.0`
-versus `100`), and their float types range from 16 to 64 bits or more. Pinning one
-exact format would force every implementation to reimplement another language's
-float printer, for no gain: YAYS loads the text back as a string either way, and
-the caller converts it.
+Languages format floats differently (`1e+100` in Python, `1e100` in Rust), and their
+float types range from 16 to 64 bits or more. Pinning one exact format would force
+every implementation to reimplement another language's float printer.
 
-So the format is the implementation's, within limits. The text must be a number
-the core schema recognizes, so any consumer can parse it. It must carry at least
-IEEE 754 binary16 precision, the smallest common float width, so even an
-implementation on a half-precision platform conforms; the floor is on precision
-only, never range, so large and tiny values keep their magnitude. Implementations
-should round-trip their native type exactly (Python's `repr()` does), and must
-document it when they don't. `nan`, `inf` and `-inf` stay fixed so special values
-read the same everywhere. (Decided for 0.1; was open question Q4.)
+So the format is the implementation's, within limits. The text must load as a float,
+so `100.0` is not written `100`, and it should be one that YAML 1.1 reads as a float
+too (`1.0e+100`, since `1e+100` is a string there). It must carry at least IEEE 754
+binary16 precision, the smallest common float width, so even an implementation on a
+half-precision platform conforms; the floor is on precision only, never range, so
+large and tiny values keep their magnitude. Implementations should round-trip their
+native type exactly (Python's `repr()` does), and must document it when they don't.
 
-### Non-string keys are cast like values (§12.1)
+The cost of the floor grew when floats got a type: a conforming dumper may write
+3.14159265 as `3.1416`, and the loaded float then differs. It stays because the exact
+form is a SHOULD that any implementation with a shortest-digits printer meets, and one
+that does not must say so.
+(Decided for 0.1; was open question Q4.)
 
-Host-language mappings often have integer or boolean keys (HTTP status codes,
-numeric IDs). YAYS keys are strings, so these keys are cast exactly as values are,
-and reported the same way. One rule for keys and values is easier to predict than
-refusing keys that would be accepted as values. Null, mappings and sequences as keys are
-refused, since no JSON key can hold them.
+### Keys have types too (§3.2, §9.5, §12.1)
 
-Casting can make two distinct keys equal (`1` and `"1"`). Dropping one would lose
-data silently, so a collision is an error. (Decided for 0.1; was open question Q3.)
+`200: OK` has the integer key 200 and `"200": OK` a string key, as in YAML. While
+values had types and keys did not, `codes[200]` would fail and `codes.get(200)` would
+silently find nothing, the failure that typed values remove (the owner, 2026-12-22:
+"Real types too"). A plain `null:` key is null by the same rule.
 
-Loading such output back relies on plain keys like `8080:` being allowed, which
-they are (see "Keys are single-line scalars").
+Keys with the same value are duplicates however they are written (`1` and `01`, `1`
+and `1.0`), which decides Q9: a generic YAML tool would drop one of them. Integers and
+floats compare by value because JSON and several languages do not tell them apart.
+
+- *Cost:* the data model has keys that JSON does not. The json mode casts them to
+  strings and warns, except null, which it refuses, as the first draft did in both
+  modes: a null key in a program's data is more often a bug than an intent, and the
+  string `"null"` would hide it. In yays mode null keys are written, or a loaded
+  document could not be written back. Keys that collide after the cast (`1` and `"1"`)
+  are an error, since dropping one would lose data (the owner, 2026-12-22). Some hosts
+  cannot hold every pair of keys: in Python `1 == True`, so a mapping with both is
+  refused (§3.2 rule 4).
+- *Alternative:* string keys, as in JSON and in the first draft (Q3, Q8), simpler for
+  JSON but wrong for programs that use numbers as keys.
 
 ### Two output modes: yays and json (§12.4–§12.6)
 
 Most output is for people, so the default **yays** mode writes block style with
-plain scalars. Some output is for programs that only read JSON, so the **json**
-mode writes a JSON text that is also a YAYS document. Both modes follow the same
-casting rules, so the same data dumped either way loads back to the same strings.
+plain scalars, and casts nothing. Some output is for programs that only read JSON, so
+the **json** mode writes a JSON text that is also a YAYS document.
 
-In json mode every scalar except null is a JSON string: `8080` is written
-`"8080"`, never as a JSON number, while null is JSON `null`. YAYS has no numbers, and writing some values unquoted would make json
-output load differently from yays output. Characters above U+FFFF are written raw,
-never as surrogate pairs (see below).
+In json mode numbers, booleans and null are JSON's own, so JSON that is loaded and
+written again keeps its types, and only keys that JSON cannot hold are cast (the
+owner, 2026-12-22: "Real JSON numbers"). JSON has no infinity or not-a-number, and
+writing them as strings would change a number's type in one value of a list, so they
+are refused. The first draft wrote every scalar but null as a string, because YAYS had
+no numbers. Characters above U+FFFF are written raw, never as surrogate pairs (see
+below).
 
-### Quoting typed-looking strings is opt-in (§12.5 rule 4)
+### Strings that look typed are quoted (§12.4 rules 4 and 10)
 
-A string such as `"8080"` or `"true"` can be written plain (`port: 8080`) or quoted
-(`port: "8080"`). YAYS loads both as the same string. The difference only matters
-to generic YAML processors, which type the plain form.
+The string `"8080"` is written `'8080'` and the integer `8080` plain; otherwise a
+string would come back as a number. The same holds for keys. Quoting was an option
+(Q2) while both forms loaded as the same string; with typed scalars it is the only
+correct output, so there is no option.
 
-Plain is the default because it is what people write by hand, and because the
-values usually came from casts anyway (an integer port dumped as `8080` reads
-naturally). Callers whose output is also read by other YAML tools can turn
-quoting on, so those tools see strings too. YAYS loaders report the plain forms as
-casts, so nothing changes type silently. Strings that would load as null (`""`,
-`"null"`, `"~"`) are always quoted, because written plain they would come back as
-null. (Decided for 0.1; was open
-question Q2.)
+Strings that only YAML 1.1 types (`yes`, `2026-12-22`) should be quoted as well, as
+PyYAML does, so that YAML 1.1 tools read them as strings too. The cost is quotes that
+YAML 1.2 tools do not need.
 
-A dumper that writes a loaded document back, such as a round trip that keeps
-comments, may default to quoting instead (§12.5 rule 4). Its output goes back into
-files that other tools also read, and the values it writes are usually strings
-edited in place rather than casts, so a changed `"3.10"` written plain would
-become the float 3.10 for those tools. Only the values it writes are quoted; the
-text it keeps stays as it was, so no untouched line changes. The cost: two
-conforming dumpers can differ in this default. Alternatives: leaving it to the
-caller (every round-trip program would have to remember it, and the one that
-forgets turns a version string into a float); making quoting a SHOULD or MUST for
-write-backs (stricter than the cases need: a dumper writing back JSON-shaped
-data from another source has no reason to quote). Decided by the owner,
-2026-11-23, for py-yays's round-trip mode.
+A document written back keeps the text of what the program did not change (§12.4 rule
+11), whatever these rules would write: `0x1F`, `True`, `~` and an unquoted `yes` stay as
+they are, so that a round trip is byte-identical (the owner, 2026-12-22: "we need to
+make sure we stay byte identical with round trips"). The text still has to load as the
+same value, so no reader is misled.
 
 ### Block style and flow style both stay (§7, §8)
 
@@ -240,15 +267,9 @@ developer's machine, 876 were refused, about 560 of them for this.
 
 ### Keys are single-line scalars (§9.5)
 
-JSON keys are strings, so collection keys, explicit keys (`?`) and empty keys go.
-Plain keys that look like numbers or booleans (`200:`, `true:`) are common in
-real files, such as HTTP status maps, and the yays dumper writes cast keys plain
-by default. So they are allowed, loaded as strings and reported as casts, exactly
-like typed-looking values. Refusing them would break those files and force
-dumpers to always quote such keys. (Decided for 0.1; was open question Q8.)
-
-Duplicate keys are already invalid in YAML. In YAYS, `1` and `"1"` are the same
-key, because both are the string `"1"`.
+Collection keys, explicit keys (`?`) and empty keys go: no JSON key resembles them.
+Plain keys that look like numbers or booleans (`200:`, `true:`) are common in real
+files, such as HTTP status maps, and are allowed (see "Keys have types too").
 
 YAML limits implicit keys to one line and 1024 characters, so a parser can find
 the `:` with bounded lookahead. YAML 1.2 does not apply that limit to keys inside
@@ -277,7 +298,7 @@ documents are YAML 1.2 by definition. (Decided for 0.1; was open question Q7.)
 ### `.yays` file extension (§14.1)
 
 A dedicated extension tells people and tools that a file follows YAYS's rules
-(strings-only scalars, no anchors or tags), not general YAML. Because every YAYS
+(the core types only, no anchors or tags), not general YAML. Because every YAYS
 document is valid YAML, `.yaml` remains allowed where a tool insists on it. Using
 the name in the extension is deliberate. The media type is still open (Q6).
 
@@ -315,7 +336,7 @@ Rejecting pairs would make every YAML tool agree, but would exclude many real JS
 files. YAYS instead follows JSON and combines valid pairs into one character. Lone
 surrogates stay errors, so every loaded string is valid Unicode. Because a
 document with pairs is not portable to every YAML tool, loaders report each pair
-the way they report casts, and offer an option to reject them. Dumpers never
+with a warning and a record, and offer an option to reject them. Dumpers never
 write surrogate escapes, so YAYS output never carries the ambiguity onward.
 (Decided for 0.1; was open question Q5.)
 
@@ -327,7 +348,7 @@ with rejection as the default (splits behavior for the common JSON case).
 
 How YAML 1.2 and YAML 1.1 processors and JSON read YAYS documents is described in
 SPEC §2.3 and §2.4, because implementers and users need it as reference. Dumpers
-prefer output that YAML 1.1 processors read with the same structure (§12.4 rule
+prefer output that YAML 1.1 processors read as the same data (§12.4 rule
 10): widely used libraries such as PyYAML and libyaml still implement YAML 1.1,
 and output that only YAML 1.2 tools read correctly would undermine the goal of
 keeping existing tools working.

@@ -43,7 +43,8 @@ notes: |
 
 **Version 0.1.0, a draft.** Nothing is stable before 1.0: a minor version may change
 any rule, and several questions are open (SPEC.md, Appendix B). Patch versions
-(`0.1.x`) only correct or clarify the text. Supported versions: `0.1`.
+(`0.1.x`) correct or clarify the text and change no requirement. Supported versions:
+`0.1`.
 
 ## Implementations
 

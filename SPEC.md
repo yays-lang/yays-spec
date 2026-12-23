@@ -138,7 +138,9 @@ scalars. YAYS excludes items 2 and 3 because common YAML processors reject them
     on several lines that YAML 1.2 and YAYS reject: a continuation line of a quoted
     scalar with too little indentation, and a tab in the indentation of a blank line.
     And they reject a tab after the indentation of a plain scalar's continuation line
-    (§9.6 rule 2).
+    (§9.6 rule 2). Most reject a blank or comment line outside a scalar whose leading
+    white space has a tab, between entries or at the end of the document, as do some
+    YAML 1.2 processors.
   - In flow collections, some end a plain scalar at any `?`, some read a leading `?`
     as an explicit key (`[?x]`), and some reject a plain scalar that starts with `:`.
   - For a block scalar that is the root node, they count the indentation indicator
@@ -530,6 +532,13 @@ folded: >-
 3. A block scalar MUST start on the line of its key or `-` (or be the root node).
 4. Content, indentation detection, folding and chomping follow YAML exactly
    (§Y8.1). Content lines are not checked for comments, quotes or indicators.
+5. The white space that begins the first line after the content and the empty lines
+   that follow it (which hold only spaces) MUST NOT contain a tab, even if the line is
+   otherwise blank or holds only a comment. YAML requires this where another entry
+   follows (§Y8.1.1.2); YAYS requires it at the end of the document too. After a
+   comment line that ends the scalar, tabs are allowed again, as before any comment
+   (§4.4). A line that has the content's indentation in spaces before the tab is
+   content (rule 4).
 
 ### 9.5 Keys
 
@@ -618,6 +627,7 @@ A document that uses any of these is not a YAYS document. Loaders MUST reject it
 | Keys on several lines in flow mappings      | §Y7.4.2     | §9.5      |
 | `\u` escapes for lone surrogates (undefined in YAML) | §Y5.7 | §9.3 |
 | Block scalars that start on the line after their key or `-` | §Y8.2.3 | §9.4 |
+| A tab in the leading white space of the line after a block scalar (already invalid YAML, except at the end of the document) | §Y8.1.1.2 | §9.4 |
 | Flow single-pair entries (`[a: b]`)         | §Y7.4.2     | §8.1      |
 | Flow entries without a value (`{a}`, `{a: }`) | §Y7.4    | §8.2      |
 | Repeated `,` or a `,` alone in flow collections (already invalid YAML) | §Y7.4 | §8.1, §8.2 |
@@ -1095,6 +1105,8 @@ escape           ::= "\" ( "0" | "a" | "b" | "t" | #x9 | "n" | "v" | "f" | "r"
                          | "x" ns-hex{2} | "u" ns-hex{4} | "U" ns-hex{8} )
 
 block-scalar(n)  ::= ( "|" | ">" ) block-header s-b-comment block-content(n)
+                     /* if an l-comment follows, the first has no tab before its
+                        c-comment or b-end: §9.4 rule 5 */
 block-header     ::= ( [1-9] [+-]? | [+-] [1-9]? )?
 block-content(n) ::= /* lines indented more than n, as YAML §8.1 l-literal-content
                         and l-folded-content */
@@ -1139,3 +1151,6 @@ Decided questions (IDs are not reused):
 - **Q9** Keys equal under the core schema (`1:` and `01:`, `true:` and `True:`,
   `null:` and `~:`): duplicates, an error (§3.2 rule 2). Decided 2026-12-22, with
   typed keys.
+- **Q15** A tab in the leading white space of the line after a block scalar, at the end
+  of the document, where YAML allows it: an error, as it is before another entry (§9.4
+  rule 5). Decided 2026-12-22.

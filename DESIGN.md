@@ -265,6 +265,21 @@ developer's machine, 876 were refused, about 560 of them for this.
 - Tabs after the indentation are dropped, as in YAML and in flow collections (§8.3
   rule 2). They cannot change the data there.
 
+### No tab in the indentation after a block scalar (§9.4)
+
+Between entries, YAML has no place for a blank or comment line with a tab in its
+indentation right after a block scalar: the scalar's empty lines hold only spaces, and
+the first comment line after them is indented with spaces. At the end of the document
+it allows the same line, because the stream may end with any comment lines. YAYS
+rejects it in both places. One rule is easier to state and to implement than one that
+depends on what follows, PyYAML, libyaml and ruamel.yaml reject the line everywhere,
+and it is invisible in an editor. The cost is that a few valid YAML documents, ending
+with such a line, are not YAYS. (Decided for 0.1 on 2026-12-22, Q15.)
+
+Elsewhere, such as after a plain value, the line is YAML and stays YAYS, although
+those three processors mostly reject it there too: the subset leaves out what is costly or
+surprising, and a stray tab on an empty line changes nothing there.
+
 ### Keys are single-line scalars (§9.5)
 
 Collection keys, explicit keys (`?`) and empty keys go: no JSON key resembles them.

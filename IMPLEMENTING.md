@@ -138,6 +138,9 @@ string cannot break the round-trip property for scalars.
   position of the opening quote as well. Do not strip a line's end before looking
   for its `\`: `\` then a space is an escaped space, not an escaped line break. A tab
   in the indentation of a blank line is an error that common libraries miss.
+- **After a block scalar**, a line of spaces and tabs is not one of its empty lines
+  and not a blank line to skip: a tab in the indentation of the line that ends the
+  scalar is an error (§9.4 rule 5). Check it there, before skipping blank lines.
 - **Keys have types** (§9.5 rule 4). A host whose mapping keys can only be strings
   (JavaScript objects) needs another mapping type for a document with other keys.
 - **Duplicate keys** are compared after conversion and escape processing: `1:`, `01:`

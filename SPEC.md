@@ -1,6 +1,6 @@
 # YAYS Specification
 
-**Version:** 0.1 (draft) · **Date:** 2026-12-22 · **Status:** working draft, not stable
+**Version:** 0.1.0 (draft) · **Date:** 2026-12-22 · **Status:** working draft, not stable
 
 > YAYS stands for "YAYS: A YAML Subset" and is pronounced *yays*, like "days".
 > This document is the source of truth for every YAYS implementation. Rationale for the choices made here is in

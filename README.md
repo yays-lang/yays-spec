@@ -41,15 +41,16 @@ notes: |
 
 ## Status
 
-**Version 0.1, working draft.** Nothing is stable yet, and several questions are
-open (SPEC.md, Appendix B). No version has been released, so no versions are
-supported yet.
+**Version 0.1.0, a draft.** Nothing is stable before 1.0: a minor version may change
+any rule, and several questions are open (SPEC.md, Appendix B). Patch versions
+(`0.1.x`) correct or clarify the text and change no requirement. Supported versions:
+`0.1`.
 
 ## Implementations
 
 | Implementation | Language | Status |
 |----------------|----------|--------|
-| py-yays | Python | In development |
+| [py-yays](https://github.com/yays-lang/py-yays) | Python | Implements `0.1.x` |
 
 A shared conformance test suite is planned. Tests cite the spec section they check
 (e.g. `SPEC §8.2 rule 4`).

@@ -371,10 +371,14 @@ keeping existing tools working.
 
 ## How the spec evolves
 
-- The spec is versioned `MAJOR.MINOR`. Before 1.0, any draft may change anything.
-  From 1.0 on, a minor version may only relax rules or clarify them, and a change
-  that rejects documents earlier versions accepted (or vice versa changes their
-  meaning) needs a new major version.
+- The spec is versioned `MAJOR.MINOR.PATCH`, and a release's tag is its version
+  (`0.1.0`). A patch version corrects or clarifies the text and changes no
+  requirement on documents, loaders or dumpers, so an implementation can say that it
+  implements `0.1.x`. Deciding an open question (Appendix B) needs a minor version,
+  unless it confirms the provisional answer.
+- Before 1.0, any minor version may change anything. From 1.0 on, a minor version may
+  only relax rules or clarify them, and a change that rejects documents earlier
+  versions accepted, or changes their meaning, needs a new major version.
 - Branching and releases follow `yays-project/DEVELOPMENT.md`. Every change is
   recorded in [CHANGELOG.md](CHANGELOG.md).
 - Open questions get an ID (`Q1`, `Q2`, ...) that is never reused. When one is

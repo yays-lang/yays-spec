@@ -1,16 +1,16 @@
 # Changelog
 
-All notable changes to the YAYS specification. Versions are `MAJOR.MINOR`; see
-[DESIGN.md](DESIGN.md#how-the-spec-evolves).
+All notable changes to the YAYS specification. Versions are
+`MAJOR.MINOR.PATCH`; see [DESIGN.md](DESIGN.md#how-the-spec-evolves).
 
-## Unreleased
+## 0.1.0
 
-Version 0.1 has not been released. Until it is, this section describes the draft
-as a whole; the commit history records how it changed while being written.
+The first release, a draft. This section describes it as a whole; the commit history
+records how it changed while being written.
 
 ### Added
 
-- First draft of the specification (SPEC.md, version 0.1):
+- First draft of the specification (SPEC.md):
   - A YAML 1.2.2 subset with JSON's data model. Exactly one document, which must have
     a node (§6.5); no directives, including `%YAML 1.2` (§6.3); UTF-8 only; LF or CRLF
     line breaks.

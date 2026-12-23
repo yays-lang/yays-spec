@@ -265,10 +265,10 @@ developer's machine, 876 were refused, about 560 of them for this.
 - Tabs after the indentation are dropped, as in YAML and in flow collections (§8.3
   rule 2). They cannot change the data there.
 
-### No tab in the indentation after a block scalar (§9.4)
+### No leading tab right after a block scalar (§9.4)
 
 Between entries, YAML has no place for a blank or comment line with a tab in its
-indentation right after a block scalar: the scalar's empty lines hold only spaces, and
+leading white space right after a block scalar: the scalar's empty lines hold only spaces, and
 the first comment line after them is indented with spaces. At the end of the document
 it allows the same line, because the stream may end with any comment lines. YAYS
 rejects it in both places. One rule is easier to state and to implement than one that

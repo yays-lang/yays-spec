@@ -21,8 +21,8 @@ as a whole; the commit history records how it changed while being written.
   - Plain, single-quoted and double-quoted values may continue on more lines, folded
     as in YAML; keys may not (§9.1–§9.3, §9.5, §9.6). Dumpers should not write them
     (§12.5 rule 6).
-  - The line that ends a block scalar has no tab in its indentation, also at the end of
-    the document (§9.4 rule 5).
+  - The line that ends a block scalar has no tab in its leading white space, also at the
+    end of the document (§9.4 rule 5).
   - Flow collections allow a single trailing `,` (§8.1, §8.2).
   - `\u` surrogate pairs in double-quoted scalars are combined into one code point
     and reported, with an option to reject them; lone surrogates are errors (§9.3,
